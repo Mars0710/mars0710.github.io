@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>五子棋 · 双人联机</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>五子棋 · 本地 / 联机</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -17,9 +17,13 @@
     user-select: none;
   }
   body {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
     padding: 10px;
     min-height: 100vh;
+    min-height: 100dvh;
     overflow-y: auto;
   }
   .card {
@@ -27,15 +31,34 @@
     border-radius: 18px;
     padding: 12px 12px 10px;
     box-shadow: 0 18px 50px rgba(0,0,0,.55);
-    display: flex; flex-direction: column; align-items: center;
-    width: 100%; max-width: 430px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 430px;
+    flex-shrink: 0;
   }
   h1 {
     font-size: 16px; font-weight: 600; margin: 0 0 8px;
     letter-spacing: 6px; color: #f0d9b5; text-indent: 6px;
+    flex-shrink: 0;
+  }
+  .tabs {
+    display: flex; gap: 6px; width: 100%; margin-bottom: 10px;
+    background: #2a2a34; padding: 4px; border-radius: 11px;
+    flex-shrink: 0;
+  }
+  .tabs button {
+    flex: 1; padding: 8px 6px; border-radius: 8px; border: none;
+    background: transparent; color: #9a9ab0; font-size: 13px;
+    font-weight: 500; cursor: pointer; transition: .15s;
+  }
+  .tabs button.active {
+    background: #5c5c7a; color: #fff; font-weight: 600;
   }
   .room-bar {
     display: flex; gap: 6px; width: 100%; margin-bottom: 8px;
+    flex-shrink: 0;
   }
   .room-bar input {
     flex: 1; min-width: 0;
@@ -52,6 +75,7 @@
     display: flex; align-items: center; justify-content: center; gap: 8px;
     margin-bottom: 6px; font-size: 14px; min-height: 22px;
     text-align: center; line-height: 1.35;
+    flex-shrink: 0;
   }
   .dot {
     width: 14px; height: 14px; border-radius: 50%;
@@ -62,15 +86,24 @@
     background: radial-gradient(circle at 35% 30%, #fff, #c4c4c4 75%);
     box-shadow: 0 0 0 2px #999;
   }
+
+  /* 关键：禁止 flex 压缩，锁定 1:1 宽高比 */
   canvas {
-    display: block; border-radius: 12px; cursor: pointer;
+    display: block;
+    border-radius: 12px;
+    cursor: pointer;
     background: #e8c088;
     box-shadow: 0 8px 24px rgba(0,0,0,.45);
-    max-width: 100%; height: auto;
     touch-action: manipulation;
+    flex-shrink: 0;
+    aspect-ratio: 1 / 1;
   }
   canvas.disabled { cursor: default; }
-  .bar { display: flex; gap: 8px; margin-top: 10px; width: 100%; }
+
+  .bar {
+    display: flex; gap: 8px; margin-top: 10px; width: 100%;
+    flex-shrink: 0;
+  }
   button {
     padding: 10px 8px; border: none; border-radius: 10px;
     font-size: 13px; font-weight: 500; cursor: pointer;
@@ -81,7 +114,6 @@
   button:active { transform: scale(.97); }
   button:disabled { opacity: .38; cursor: not-allowed; }
 
-  /* 聊天区 */
   .chat-box {
     width: 100%;
     height: 78px;
@@ -97,6 +129,7 @@
     color: #ddd;
     text-align: left;
     word-break: break-word;
+    flex-shrink: 0;
   }
   .chat-msg { margin-bottom: 2px; }
   .chat-msg .who { color: #f0d9b5; margin-right: 4px; }
@@ -105,6 +138,7 @@
   .chat-msg.sys { color: #8a8a9a; text-align: center; }
   .chat-bar {
     display: flex; gap: 6px; width: 100%; margin-top: 6px;
+    flex-shrink: 0;
   }
   .chat-bar input {
     flex: 1; min-width: 0;
@@ -118,14 +152,21 @@
   .hint {
     margin-top: 8px; font-size: 11px; color: #8a8a9a;
     text-align: center; line-height: 1.4;
+    flex-shrink: 0;
   }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>五子棋</h1>
 
-  <div class="room-bar">
+  <div class="tabs">
+    <button id="tabOnline" class="active">联机对战</button>
+    <button id="tabLocal">本地双人</button>
+  </div>
+
+  <div id="roomBar" class="room-bar">
     <input id="roomInput" type="text" maxlength="6"
            placeholder="房间号（如 4821）" autocomplete="off" spellcheck="false">
     <button id="createBtn">创建</button>
@@ -137,24 +178,24 @@
     <span id="statusText">请创建或加入房间</span>
   </div>
 
-  <canvas id="board"></canvas>
+  <canvas id="board" class="disabled"></canvas>
 
   <div class="bar">
     <button id="restartBtn">重新开始</button>
+    <button id="undoBtn" class="hidden">悔棋</button>
     <button id="resignBtn">认输</button>
     <button id="leaveBtn" disabled>取消/离开</button>
   </div>
 
-  <div class="chat-box" id="chatBox"></div>
-  <div class="chat-bar">
+  <div id="chatBox" class="chat-box"></div>
+  <div id="chatBar" class="chat-bar">
     <input id="chatInput" type="text" maxlength="120"
            placeholder="连接后可以发消息..." autocomplete="off" disabled>
     <button id="sendBtn" disabled>发送</button>
   </div>
 
-  <div class="hint">
-    一人创建房间，另一人输入相同房间号加入<br>
-    等待时可点“取消/离开”关闭房间 · 刷新页面也会自动释放
+  <div class="hint" id="hintText">
+    一人创建房间，另一人输入相同房间号加入 · 支持聊天
   </div>
 </div>
 
@@ -168,19 +209,26 @@
 
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
+  const card = document.querySelector('.card');
   const turnDot = document.getElementById('turnDot');
   const statusText = document.getElementById('statusText');
+  const tabLocal = document.getElementById('tabLocal');
+  const tabOnline = document.getElementById('tabOnline');
+  const roomBar = document.getElementById('roomBar');
   const roomInput = document.getElementById('roomInput');
   const createBtn = document.getElementById('createBtn');
   const joinBtn = document.getElementById('joinBtn');
   const restartBtn = document.getElementById('restartBtn');
+  const undoBtn = document.getElementById('undoBtn');
   const resignBtn = document.getElementById('resignBtn');
   const leaveBtn = document.getElementById('leaveBtn');
-
   const chatBox = document.getElementById('chatBox');
+  const chatBar = document.getElementById('chatBar');
   const chatInput = document.getElementById('chatInput');
   const sendBtn = document.getElementById('sendBtn');
+  const hintText = document.getElementById('hintText');
 
+  let mode = null;
   let peer = null;
   let conn = null;
   let isHost = false;
@@ -190,19 +238,28 @@
   let over = true;
   let started = false;
   let lastMove = null;
+  let history = [];
   let board = emptyBoard();
 
-  let cell = 40, margin = 30, canvasPx = 640;
+  let cell = 30, margin = 20, canvasPx = 420;
 
-  /* ---------- 画布与几何 ---------- */
   function emptyBoard() {
     return Array.from({ length: SIZE }, () => new Array(SIZE).fill(EMPTY));
   }
 
+  /* 关键修复：严格按卡片内宽计算正方形边长 */
   function computeGeometry() {
-    const availW = window.innerWidth - 44;
-    const availH = window.innerHeight - 430;
-    canvasPx = Math.floor(Math.max(230, Math.min(availW, availH, 560)));
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+
+    const cardInnerW = card ? (card.clientWidth - 24) : (vw - 44);
+    const availW = Math.max(220, Math.min(cardInnerW, vw - 44));
+
+    // 预留上下 UI 高度，但不强制压扁棋盘；页面允许滚动
+    const reservedH = mode === 'local' ? 260 : 430;
+    const availH = Math.max(220, vh - reservedH);
+
+    canvasPx = Math.floor(Math.max(220, Math.min(availW, availH, 560)));
     margin = Math.round(canvasPx * 0.055);
     cell = (canvasPx - margin * 2) / (SIZE - 1);
   }
@@ -210,16 +267,22 @@
   function applyCanvasSize() {
     computeGeometry();
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = canvasPx * dpr;
-    canvas.height = canvasPx * dpr;
+
+    canvas.width = Math.round(canvasPx * dpr);
+    canvas.height = Math.round(canvasPx * dpr);
+
+    // 同时设置相等宽高，避免被拉伸
     canvas.style.width = canvasPx + 'px';
     canvas.style.height = canvasPx + 'px';
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function resizeCanvas() { applyCanvasSize(); draw(); }
+  function resizeCanvas() {
+    applyCanvasSize();
+    draw();
+  }
 
-  /* ---------- 绘制 ---------- */
   function draw() {
     const W = canvasPx;
     const end = margin + cell * (SIZE - 1);
@@ -297,7 +360,6 @@
     ctx.stroke();
   }
 
-  /* ---------- 规则 ---------- */
   function xyToRC(x, y) {
     const ci = Math.round((x - margin) / cell);
     const ri = Math.round((y - margin) / cell);
@@ -330,12 +392,12 @@
     return true;
   }
 
-  /* ---------- UI 状态 ---------- */
   function setStatus(text) { statusText.textContent = text; }
   function setDot(color) { turnDot.classList.toggle('white', color === WHITE); }
 
   function resetBoard() {
     board = emptyBoard();
+    history = [];
     current = BLACK;
     over = false;
     lastMove = null;
@@ -354,9 +416,7 @@
     sendBtn.disabled = !on;
   }
 
-  function clearChat() {
-    chatBox.innerHTML = '';
-  }
+  function clearChat() { chatBox.innerHTML = ''; }
 
   function appendChat(who, text, cls) {
     const div = document.createElement('div');
@@ -375,12 +435,62 @@
   }
 
   function updateTurnDisplay() {
-    if (!started || over) return;
+    if (over) return;
+    if (mode === 'local') {
+      setDot(current);
+      setStatus(current === BLACK ? '本地双人 · 黑棋回合' : '本地双人 · 白棋回合');
+      return;
+    }
+    if (!started) return;
     setDot(current);
     setStatus(current === myColor ? '你的回合，请落子' : '对方回合...');
   }
 
-  /* ---------- 清理并释放房间 ---------- */
+  function switchMode(newMode) {
+    if (mode === newMode) return;
+
+    cleanupConnection();
+
+    mode = newMode;
+    tabLocal.classList.toggle('active', mode === 'local');
+    tabOnline.classList.toggle('active', mode === 'online');
+
+    const isOnline = mode === 'online';
+    roomBar.classList.toggle('hidden', !isOnline);
+    chatBox.classList.toggle('hidden', !isOnline);
+    chatBar.classList.toggle('hidden', !isOnline);
+
+    undoBtn.classList.toggle('hidden', isOnline);
+    resignBtn.classList.toggle('hidden', !isOnline);
+    leaveBtn.classList.toggle('hidden', !isOnline);
+
+    resetBoard();
+
+    if (mode === 'local') {
+      started = true;
+      over = false;
+      myColor = null;
+      canvas.classList.remove('disabled');
+      setStatus('本地双人 · 黑棋回合');
+      setDot(BLACK);
+      hintText.textContent = '同一设备轮流落子 · 黑先白后';
+    } else {
+      started = false;
+      over = true;
+      myColor = null;
+      canvas.classList.add('disabled');
+      setRoomBusy(false);
+      setChatEnabled(false);
+      clearChat();
+      setStatus('请创建或加入房间');
+      setDot(BLACK);
+      hintText.textContent = '一人创建房间，另一人输入相同房间号加入 · 支持聊天';
+    }
+
+    applyCanvasSize();
+    draw();
+  }
+
   function cleanupConnection() {
     if (conn) {
       try { conn.close(); } catch(_) {}
@@ -393,15 +503,10 @@
     started = false;
     over = true;
     myColor = null;
-    resetBoard();
-    over = true;
     setRoomBusy(false);
     setChatEnabled(false);
-    canvas.classList.add('disabled');
-    setDot(BLACK);
   }
 
-  /* ---------- 创建房间 ---------- */
   function createRoom() {
     const code = roomInput.value.trim() || String(Math.floor(1000 + Math.random() * 9000));
     roomInput.value = code;
@@ -443,7 +548,6 @@
     });
   }
 
-  /* ---------- 加入房间 ---------- */
   function joinRoom() {
     const code = roomInput.value.trim();
     if (!/^[A-Za-z0-9_-]{3,12}$/.test(code)) {
@@ -477,7 +581,6 @@
     });
   }
 
-  /* ---------- 绑定通道 ---------- */
   function bindConn(c) {
     c.on('open', function () {
       if (conn !== c) return;
@@ -503,6 +606,7 @@
       cleanupConnection();
       setStatus('对方已断开连接');
       appendChat('', '对方已断开连接', 'sys');
+      canvas.classList.add('disabled');
     });
 
     c.on('error', function () {
@@ -510,10 +614,10 @@
       cleanupConnection();
       setStatus('连接出现错误');
       appendChat('', '连接出现错误', 'sys');
+      canvas.classList.add('disabled');
     });
   }
 
-  /* ---------- 消息处理 ---------- */
   function handleData(msg) {
     switch (msg.type) {
       case 'move':
@@ -540,7 +644,7 @@
   }
 
   function applyRemoteMove(r, c) {
-    if (!started || over) return;
+    if (mode !== 'online' || !started || over) return;
     if (!Number.isInteger(r) || !Number.isInteger(c)) return;
     if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return;
     if (board[r][c] !== EMPTY) return;
@@ -569,11 +673,13 @@
     updateTurnDisplay();
   }
 
-  /* ---------- 本地落子 ---------- */
   function handleClick(e) {
-    if (!started || over) return;
-    if (current !== myColor) return;
-    if (!conn || !conn.open) return;
+    if (over) return;
+
+    if (mode === 'online') {
+      if (!started || current !== myColor) return;
+      if (!conn || !conn.open) return;
+    }
 
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) * (canvasPx / rect.width);
@@ -586,17 +692,24 @@
 
     const color = current;
     board[r][c] = color;
+    history.push([r, c, color]);
     lastMove = [r, c];
     draw();
 
-    try {
-      conn.send({ type: 'move', r: r, c: c });
-    } catch(_) {}
+    if (mode === 'online') {
+      try {
+        conn.send({ type: 'move', r: r, c: c });
+      } catch(_) {}
+    }
 
     if (checkWin(r, c, color)) {
       over = true;
       setDot(color);
-      setStatus('你赢了！🎉');
+      if (mode === 'local') {
+        setStatus(color === BLACK ? '黑棋获胜！🎉' : '白棋获胜！🎉');
+      } else {
+        setStatus('你赢了！🎉');
+      }
       canvas.classList.add('disabled');
       return;
     }
@@ -612,9 +725,29 @@
     updateTurnDisplay();
   }
 
-  /* ---------- 聊天发送 ---------- */
+  function undoLocal() {
+    if (mode !== 'local' || history.length === 0) return;
+
+    const [r, c] = history.pop();
+    board[r][c] = EMPTY;
+
+    if (history.length > 0) {
+      const [pr, pc, pcColor] = history[history.length - 1];
+      lastMove = [pr, pc];
+      current = pcColor === BLACK ? WHITE : BLACK;
+    } else {
+      lastMove = null;
+      current = BLACK;
+    }
+
+    over = false;
+    canvas.classList.remove('disabled');
+    draw();
+    updateTurnDisplay();
+  }
+
   function sendChat() {
-    if (!conn || !conn.open) return;
+    if (mode !== 'online' || !conn || !conn.open) return;
     const text = chatInput.value.trim().slice(0, 120);
     if (!text) return;
 
@@ -629,8 +762,13 @@
     chatInput.focus();
   }
 
-  /* ---------- 按钮 ---------- */
   function doRestart() {
+    if (mode === 'local') {
+      resetBoard();
+      canvas.classList.remove('disabled');
+      updateTurnDisplay();
+      return;
+    }
     if (!started || !conn || !conn.open) return;
     resetBoard();
     updateTurnDisplay();
@@ -639,6 +777,7 @@
   }
 
   function doResign() {
+    if (mode !== 'online') return;
     if (!started || over || !conn || !conn.open) return;
     over = true;
     try { conn.send({ type: 'resign' }); } catch(_) {}
@@ -648,9 +787,11 @@
   }
 
   function leaveRoom() {
+    if (mode !== 'online') return;
     const wasWaiting = !started;
     const wasPlaying = started && !over;
     cleanupConnection();
+    canvas.classList.add('disabled');
     if (wasWaiting) {
       setStatus('已取消房间');
     } else if (wasPlaying) {
@@ -661,9 +802,12 @@
     appendChat('', '你已离开房间', 'sys');
   }
 
+  tabLocal.addEventListener('click', function () { switchMode('local'); });
+  tabOnline.addEventListener('click', function () { switchMode('online'); });
   createBtn.addEventListener('click', createRoom);
   joinBtn.addEventListener('click', joinRoom);
   restartBtn.addEventListener('click', doRestart);
+  undoBtn.addEventListener('click', undoLocal);
   resignBtn.addEventListener('click', doResign);
   leaveBtn.addEventListener('click', leaveRoom);
   sendBtn.addEventListener('click', sendChat);
@@ -674,22 +818,23 @@
     }
   });
   canvas.addEventListener('click', handleClick);
-  window.addEventListener('resize', resizeCanvas);
 
-  // 关闭/刷新页面时自动释放房间
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', function () {
+    setTimeout(resizeCanvas, 120);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () {
+      setTimeout(resizeCanvas, 80);
+    });
+  }
+
   window.addEventListener('pagehide', function () {
     if (conn) { try { conn.close(); } catch(_) {} }
     if (peer) { try { peer.destroy(); } catch(_) {} }
   });
 
-  /* ---------- 初始化 ---------- */
-  applyCanvasSize();
-  resetBoard();
-  over = true;
-  setRoomBusy(false);
-  setChatEnabled(false);
-  canvas.classList.add('disabled');
-  draw();
+  switchMode('online');
 })();
 </script>
 </body>

@@ -24,13 +24,8 @@
     display: flex; flex-direction: column; align-items: center;
     width: 100%; max-width: 460px;
   }
-  h1 {
-    font-size: 16px; font-weight: 600; margin: 0 0 8px;
-    letter-spacing: 4px; color: #f0d9b5;
-  }
-  .room-bar {
-    display: flex; gap: 6px; width: 100%; margin-bottom: 8px;
-  }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 8px; letter-spacing: 4px; color: #f0d9b5; }
+  .room-bar { display: flex; gap: 6px; width: 100%; margin-bottom: 8px; }
   .room-bar input {
     flex: 1; min-width: 0; padding: 9px 10px; border-radius: 9px;
     border: 1px solid #55556a; background: #2a2a34; color: #eee;
@@ -65,18 +60,15 @@
   }
   button:hover { background: #5c5c76; }
   button:disabled { opacity: .38; cursor: not-allowed; }
-  .hint {
-    margin-top: 8px; font-size: 11px; color: #8a8a9a;
-    text-align: center; line-height: 1.45;
-  }
+  .hint { margin-top: 8px; font-size: 11px; color: #8a8a9a; text-align: center; line-height: 1.45; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>六角跳棋</h1>
   <div class="room-bar">
-    <input id="roomInput" type="text" maxlength="6"
-           placeholder="输入房间号" autocomplete="off">
+    <input id="roomInput" type="text" maxlength="6" placeholder="输入房间号" autocomplete="off">
     <button id="createBtn">创建</button>
     <button id="joinBtn">加入</button>
   </div>
@@ -86,12 +78,13 @@
   </div>
   <canvas id="board"></canvas>
   <div class="bar">
+    <button id="endJumpBtn" class="hidden" disabled>结束连跳</button>
     <button id="restartBtn">重新开始</button>
     <button id="leaveBtn" disabled>离开房间</button>
   </div>
   <div class="hint">
     红棋先手 / 蓝棋后手 · 棋盘按你的颜色自动朝下<br>
-    空跳不吃子 · 可连续跳 · 全部送入对面星角获胜
+    可走一格，或沿直线隔空位/棋子跳任意距离到空位，可连跳
   </div>
 </div>
 
@@ -102,10 +95,10 @@
   const ROW_LENS = [1,2,3,4,13,12,11,10,9,10,11,12,13,4,3,2,1];
   const SQ3 = Math.sqrt(3);
   const MAX_GY = 16 * SQ3 / 2;
-  const W_UNITS = 13.0;
-  const H_UNITS = MAX_GY + 1.0;
+  const SPAN_X = 12;
+  const SPAN_Y = MAX_GY;
 
-  const EMPTY = 0, WHITE = 1, BLACK = 2; // WHITE=红(先手), BLACK=蓝(后手)
+  const EMPTY = 0, RED = 1, BLUE = 2;
 
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
@@ -114,6 +107,7 @@
   const roomInput = document.getElementById('roomInput');
   const createBtn = document.getElementById('createBtn');
   const joinBtn = document.getElementById('joinBtn');
+  const endJumpBtn = document.getElementById('endJumpBtn');
   const restartBtn = document.getElementById('restartBtn');
   const leaveBtn = document.getElementById('leaveBtn');
 
@@ -122,18 +116,18 @@
   let peer = null, conn = null;
   let isHost = false;
   let myColor = null;
-  let turn = WHITE;
+  let turn = RED;
   let started = false, over = true;
   let selected = -1;
   let validMoves = [];
   let jumpInProgress = false;
+  let jumpVisited = new Set();
   let lastMove = null;
+  let flipped = false;
 
-  let canvasW = 360, canvasH = 410;
-  let scale = 26, originX = 180, originY = 12;
-  let flipped = false; // 红方翻转，保证自己棋子始终在屏幕下方
+  let canvasW = 360, canvasH = 420, scale = 26, originX = 180, originY = 10;
 
-  /* ---------- 构建 121 孔六角星拓扑 ---------- */
+  /* ---------- 构建六角星拓扑 ---------- */
   function buildTopology() {
     cells = [];
     let id = 0;
@@ -146,6 +140,7 @@
         id++;
       }
     }
+
     const EPS = 0.05;
     function findCell(gx, gy) {
       for (const cell of cells) {
@@ -155,6 +150,8 @@
       }
       return -1;
     }
+
+    // 相邻 6 个方向
     for (const cell of cells) {
       for (const other of cells) {
         if (cell.id === other.id) continue;
@@ -165,30 +162,41 @@
         }
       }
     }
+
+    // 任意距离跳跃：沿每个相邻方向，记录距离 >= 2 的所有格子
     for (const cell of cells) {
       for (const n1 of cell.neighbors) {
         const c1 = cells[n1];
         const vx = c1.gx - cell.gx;
         const vy = c1.gy - cell.gy;
-        const n2 = findCell(c1.gx + vx, c1.gy + vy);
-        if (n2 !== -1) {
-          cell.jumps.push({ over: n1, to: n2 });
+        for (let dist = 2; dist <= 18; dist++) {
+          const tx = cell.gx + vx * dist;
+          const ty = cell.gy + vy * dist;
+          const nid = findCell(tx, ty);
+          if (nid !== -1) {
+            cell.jumps.push({ to: nid, dist: dist });
+          }
         }
       }
     }
   }
 
-  /* ---------- 按真实宽高比计算画布，防止压缩 ---------- */
+  /* ---------- 画布尺寸（保持真实比例不压缩） ---------- */
   function computeGeometry() {
-    const availW = Math.min(window.innerWidth - 28, 460);
-    const availH = Math.max(260, window.innerHeight - 240);
+    const availW = Math.min(window.innerWidth - 32, 460);
+    const availH = Math.max(280, window.innerHeight - 250);
 
-    scale = Math.min(availW / W_UNITS, availH / H_UNITS);
-    canvasW = Math.round(W_UNITS * scale);
-    canvasH = Math.round(H_UNITS * scale);
+    const pad = 0.8;
+    scale = Math.min(
+      (availW * 0.92) / (SPAN_X + pad * 2),
+      (availH * 0.92) / (SPAN_Y + pad * 2)
+    );
+
+    canvasW = Math.round((SPAN_X + pad * 2) * scale);
+    canvasH = Math.round((SPAN_Y + pad * 2) * scale);
 
     originX = canvasW / 2;
-    originY = (canvasH - MAX_GY * scale) / 2;
+    originY = (canvasH - SPAN_Y * scale) / 2;
   }
 
   function applyCanvasSize() {
@@ -215,8 +223,8 @@
   function initBoard() {
     board = new Array(cells.length).fill(EMPTY);
     for (const cell of cells) {
-      if (cell.r <= 3) board[cell.id] = WHITE;       // 红棋
-      else if (cell.r >= 13) board[cell.id] = BLACK; // 蓝棋
+      if (cell.r >= 13) board[cell.id] = RED;
+      else if (cell.r <= 3) board[cell.id] = BLUE;
     }
   }
 
@@ -225,20 +233,18 @@
     ctx.fillStyle = '#e8c088';
     ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // 目标区底色（翻转后依然按实际 r 区分）
     for (const cell of cells) {
       const pos = cellPos(cell);
       const rad = scale * 0.44;
       if (cell.r <= 3) {
-        ctx.fillStyle = 'rgba(230,57,70,0.15)';
+        ctx.fillStyle = 'rgba(37,99,235,0.13)';
         ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.fill();
       } else if (cell.r >= 13) {
-        ctx.fillStyle = 'rgba(37,99,235,0.15)';
+        ctx.fillStyle = 'rgba(230,57,70,0.13)';
         ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.fill();
       }
     }
 
-    // 孔位
     for (const cell of cells) {
       const pos = cellPos(cell);
       const holeR = scale * 0.30;
@@ -249,12 +255,10 @@
       ctx.beginPath(); ctx.arc(pos.x, pos.y, holeR, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // 棋子
     for (let i = 0; i < cells.length; i++) {
       if (board[i] !== EMPTY) drawPiece(cells[i], board[i]);
     }
 
-    // 选中高亮
     if (selected !== -1) {
       const pos = cellPos(cells[selected]);
       ctx.strokeStyle = '#ffd700';
@@ -262,7 +266,6 @@
       ctx.beginPath(); ctx.arc(pos.x, pos.y, scale * 0.46, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // 可走/可跳提示
     for (const mv of validMoves) {
       const pos = cellPos(cells[mv.to]);
       if (mv.type === 'jump') {
@@ -275,7 +278,6 @@
       }
     }
 
-    // 最后一手标记（紫色，避免撞色）
     if (lastMove) {
       const a = cellPos(cells[lastMove[0]]);
       const b = cellPos(cells[lastMove[1]]);
@@ -299,7 +301,7 @@
       pos.x - rad * 0.35, pos.y - rad * 0.35, rad * 0.1,
       pos.x, pos.y, rad
     );
-    if (color === WHITE) {
+    if (color === RED) {
       grad.addColorStop(0, '#ff8a8a');
       grad.addColorStop(1, '#c92a2a');
     } else {
@@ -310,13 +312,13 @@
     ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    ctx.strokeStyle = color === WHITE ? '#7f1d1d' : '#1e3a8a';
+    ctx.strokeStyle = color === RED ? '#7f1d1d' : '#1e3a8a';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.stroke();
   }
 
-  /* ---------- 移动生成：单步 + 空跳（不吃子） ---------- */
-  function getMovesFrom(idx, jumpsOnly) {
+  /* ---------- 移动生成：单步 + 任意距离跳跃 ---------- */
+  function getMovesFrom(idx, jumpsOnly, excludeSet) {
     const moves = [];
     const cell = cells[idx];
     if (!jumpsOnly) {
@@ -325,10 +327,9 @@
       }
     }
     for (const j of cell.jumps) {
-      // 跳过任意棋子（己方/对方），落到空位，被跳过棋子保留
-      if (board[j.over] !== EMPTY && board[j.to] === EMPTY) {
-        moves.push({ type: 'jump', to: j.to, over: j.over });
-      }
+      if (board[j.to] !== EMPTY) continue;
+      if (excludeSet && excludeSet.has(j.to)) continue;
+      moves.push({ type: 'jump', to: j.to, dist: j.dist });
     }
     return moves;
   }
@@ -338,8 +339,8 @@
     let count = 0;
     for (const cell of cells) {
       if (board[cell.id] !== color) continue;
-      if (color === WHITE && cell.r >= 13) count++;
-      if (color === BLACK && cell.r <= 3) count++;
+      if (color === RED && cell.r <= 3) count++;
+      if (color === BLUE && cell.r >= 13) count++;
     }
     return count === 10;
   }
@@ -371,7 +372,8 @@
 
     if (board[idx] === myColor) {
       selected = idx;
-      validMoves = getMovesFrom(idx, false);
+      jumpVisited = new Set();
+      validMoves = getMovesFrom(idx, false, jumpVisited);
       draw();
       return;
     }
@@ -389,13 +391,19 @@
     lastMove = [from, mv.to];
 
     if (mv.type === 'jump') {
-      // 空跳后检查是否还能连跳
-      const nextJumps = getMovesFrom(mv.to, true);
+      if (!jumpInProgress) {
+        jumpVisited = new Set([from]);
+      }
+      jumpVisited.add(mv.to);
+
+      const nextJumps = getMovesFrom(mv.to, true, jumpVisited);
       if (nextJumps.length > 0) {
         jumpInProgress = true;
         selected = mv.to;
         validMoves = nextJumps;
-        statusText.textContent = '连跳中：请继续点橙色圆环';
+        endJumpBtn.classList.remove('hidden');
+        endJumpBtn.disabled = false;
+        statusText.textContent = '连跳中：继续点橙圈，或点“结束连跳”';
         draw();
         sendState(false, null);
         return;
@@ -409,18 +417,21 @@
     selected = -1;
     validMoves = [];
     jumpInProgress = false;
+    jumpVisited = new Set();
+    endJumpBtn.classList.add('hidden');
+    endJumpBtn.disabled = true;
 
     if (checkWin(myColor)) {
       over = true;
       canvas.classList.add('disabled');
-      turnDot.classList.toggle('blue', myColor === BLACK);
+      turnDot.classList.toggle('blue', myColor === BLUE);
       statusText.textContent = '你赢了！🎉';
       draw();
       sendState(true, myColor);
       return;
     }
 
-    turn = turn === WHITE ? BLACK : WHITE;
+    turn = turn === RED ? BLUE : RED;
     draw();
     updateTurnDisplay();
     sendState(true, null);
@@ -428,7 +439,7 @@
 
   function updateTurnDisplay() {
     if (!started || over) return;
-    turnDot.classList.toggle('blue', turn === BLACK);
+    turnDot.classList.toggle('blue', turn === BLUE);
     canvas.classList.toggle('disabled', turn !== myColor);
     statusText.textContent = turn === myColor ? '你的回合' : '对方回合...';
   }
@@ -458,13 +469,16 @@
       selected = -1;
       validMoves = [];
       jumpInProgress = false;
+      jumpVisited = new Set();
+      endJumpBtn.classList.add('hidden');
+      endJumpBtn.disabled = true;
 
       if (msg.turnEnd) {
         if (msg.winner) {
           over = true;
           canvas.classList.add('disabled');
           statusText.textContent = (msg.winner === myColor) ? '你赢了！🎉' : '你输了…';
-          turnDot.classList.toggle('blue', msg.winner === BLACK);
+          turnDot.classList.toggle('blue', msg.winner === BLUE);
         } else {
           over = false;
           updateTurnDisplay();
@@ -489,14 +503,16 @@
 
   function resetGameState() {
     initBoard();
-    turn = WHITE;
+    turn = RED;
     over = false;
     selected = -1;
     validMoves = [];
     jumpInProgress = false;
+    jumpVisited = new Set();
     lastMove = null;
-    // 重新按自己颜色设置朝向
-    flipped = (myColor === WHITE);
+    endJumpBtn.classList.add('hidden');
+    endJumpBtn.disabled = true;
+    flipped = (myColor === BLUE);
     canvas.classList.remove('disabled');
     draw();
     updateTurnDisplay();
@@ -505,8 +521,8 @@
   function bindConn(c) {
     c.on('open', function () {
       if (conn !== c) return;
-      myColor = isHost ? WHITE : BLACK;
-      flipped = (myColor === WHITE);
+      myColor = isHost ? RED : BLUE;
+      flipped = (myColor === BLUE);
       started = true;
       over = false;
       resetGameState();
@@ -528,9 +544,10 @@
     if (conn) { try { conn.close(); } catch(_){} conn = null; }
     if (peer) { try { peer.destroy(); } catch(_){} peer = null; }
     started = false; over = true; myColor = null;
-    selected = -1; validMoves = []; jumpInProgress = false;
+    selected = -1; validMoves = []; jumpInProgress = false; jumpVisited = new Set();
     createBtn.disabled = false; joinBtn.disabled = false;
     roomInput.disabled = false; leaveBtn.disabled = true;
+    endJumpBtn.classList.add('hidden');
     canvas.classList.add('disabled');
     draw();
   }
@@ -607,6 +624,9 @@
   joinBtn.addEventListener('click', joinRoom);
   restartBtn.addEventListener('click', doRestart);
   leaveBtn.addEventListener('click', leaveRoom);
+  endJumpBtn.addEventListener('click', function () {
+    if (jumpInProgress && turn === myColor) finishTurn();
+  });
   canvas.addEventListener('click', handleClick);
   window.addEventListener('resize', applyCanvasSize);
   window.addEventListener('pagehide', function () {

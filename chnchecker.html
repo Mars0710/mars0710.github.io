@@ -84,7 +84,7 @@
   </div>
   <div class="hint">
     红棋先手 / 蓝棋后手 · 棋盘按你的颜色自动朝下<br>
-    可走一格，或沿直线隔空位/棋子跳任意距离到空位，可连跳
+    可走一格，或隔空位/棋子跳任意距离到空位（路径需有棋子），可连跳
   </div>
 </div>
 
@@ -163,19 +163,28 @@
       }
     }
 
-    // 任意距离跳跃：沿每个相邻方向，记录距离 >= 2 的所有格子
+    // 任意距离跳跃：记录路径中间的格子，供合法性检查
     for (const cell of cells) {
       for (const n1 of cell.neighbors) {
         const c1 = cells[n1];
         const vx = c1.gx - cell.gx;
         const vy = c1.gy - cell.gy;
+
         for (let dist = 2; dist <= 18; dist++) {
           const tx = cell.gx + vx * dist;
           const ty = cell.gy + vy * dist;
           const nid = findCell(tx, ty);
-          if (nid !== -1) {
-            cell.jumps.push({ to: nid, dist: dist });
+          if (nid === -1) continue;
+
+          const between = [];
+          for (let s = 1; s < dist; s++) {
+            const bx = cell.gx + vx * s;
+            const by = cell.gy + vy * s;
+            const bid = findCell(bx, by);
+            if (bid !== -1) between.push(bid);
           }
+
+          cell.jumps.push({ to: nid, dist: dist, between: between });
         }
       }
     }
@@ -317,20 +326,34 @@
     ctx.beginPath(); ctx.arc(pos.x, pos.y, rad, 0, Math.PI * 2); ctx.stroke();
   }
 
-  /* ---------- 移动生成：单步 + 任意距离跳跃 ---------- */
+  /* ---------- 移动生成：单步 + 有棋子的任意距离跳 ---------- */
   function getMovesFrom(idx, jumpsOnly, excludeSet) {
     const moves = [];
     const cell = cells[idx];
+
     if (!jumpsOnly) {
       for (const n of cell.neighbors) {
         if (board[n] === EMPTY) moves.push({ type: 'step', to: n });
       }
     }
+
     for (const j of cell.jumps) {
       if (board[j.to] !== EMPTY) continue;
       if (excludeSet && excludeSet.has(j.to)) continue;
+
+      // 关键修复：路径中间必须至少有一颗棋子，前方没棋不能跳
+      let hasPiece = false;
+      for (const bid of j.between) {
+        if (board[bid] !== EMPTY) {
+          hasPiece = true;
+          break;
+        }
+      }
+      if (!hasPiece) continue;
+
       moves.push({ type: 'jump', to: j.to, dist: j.dist });
     }
+
     return moves;
   }
 

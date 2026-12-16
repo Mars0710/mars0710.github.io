@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>五子棋 · 双人联机</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    min-height: 100%;
+    background: radial-gradient(circle at 50% 0%, #3a3a48 0%, #24242c 70%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Microsoft YaHei", Arial, sans-serif;
+    color: #eee;
+    user-select: none;
+  }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px;
+    min-height: 100vh;
+  }
+  .card {
+    background: #34343f;
+    border-radius: 18px;
+    padding: 12px 12px 10px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55);
+    display: flex; flex-direction: column; align-items: center;
+    width: 100%; max-width: 430px;
+  }
+  h1 {
+    font-size: 16px; font-weight: 600; margin: 0 0 8px;
+    letter-spacing: 6px; color: #f0d9b5; text-indent: 6px;
+  }
+  .room-bar {
+    display: flex; gap: 6px; width: 100%; margin-bottom: 8px;
+  }
+  .room-bar input {
+    flex: 1; min-width: 0;
+    padding: 9px 10px; border-radius: 9px;
+    border: 1px solid #55556a; background: #2a2a34; color: #eee;
+    font-size: 14px; outline: none; font-family: inherit;
+    text-align: center; letter-spacing: 2px;
+  }
+  .room-bar input:disabled { opacity: .45; }
+  .room-bar button {
+    flex: 0 0 auto; padding: 9px 12px; font-size: 13px;
+  }
+  .status {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin-bottom: 6px; font-size: 14px; min-height: 22px;
+    text-align: center; line-height: 1.35;
+  }
+  .dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #6a6a6a, #0a0a0a 70%);
+    box-shadow: 0 0 0 2px #555; flex-shrink: 0;
+  }
+  .dot.white {
+    background: radial-gradient(circle at 35% 30%, #fff, #c4c4c4 75%);
+    box-shadow: 0 0 0 2px #999;
+  }
+  canvas {
+    display: block; border-radius: 12px; cursor: pointer;
+    background: #e8c088;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    max-width: 100%; height: auto;
+    touch-action: manipulation;
+  }
+  canvas.disabled { cursor: default; }
+  .bar { display: flex; gap: 8px; margin-top: 10px; width: 100%; }
+  button {
+    padding: 10px 12px; border: none; border-radius: 10px;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    background: #4c4c60; color: #eee; font-family: inherit;
+    transition: background .15s, transform .06s;
+  }
+  button:hover { background: #5c5c76; }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  .hint {
+    margin-top: 8px; font-size: 11px; color: #8a8a9a;
+    text-align: center; line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>五子棋</h1>
+
+  <div class="room-bar">
+    <input id="roomInput" type="text" maxlength="6"
+           placeholder="房间号（如 4821）" autocomplete="off" spellcheck="false">
+    <button id="createBtn">创建房间</button>
+    <button id="joinBtn">加入</button>
+  </div>
+
+  <div class="status">
+    <span id="turnDot" class="dot"></span>
+    <span id="statusText">请创建或加入房间</span>
+  </div>
+
+  <canvas id="board"></canvas>
+
+  <div class="bar">
+    <button id="restartBtn">重新开始</button>
+    <button id="resignBtn">认输</button>
+  </div>
+
+  <div class="hint">
+    双方打开同一网页：一人创建房间，另一人输入相同房间号加入<br>
+    黑棋先手 · 无需局域网，流量/WiFi 均可联机
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const SIZE = 15;
+  const BLACK = 1, WHITE = 2, EMPTY = 0;
+  const STAR = [[3,3],[3,11],[11,3],[11,11],[7,7]];
+
+  const canvas = document.getElementById('board');
+  const ctx = canvas.getContext('2d');
+  const turnDot = document.getElementById('turnDot');
+  const statusText = document.getElementById('statusText');
+  const roomInput = document.getElementById('roomInput');
+  const createBtn = document.getElementById('createBtn');
+  const joinBtn = document.getElementById('joinBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const resignBtn = document.getElementById('resignBtn');
+
+  let peer = null;
+  let conn = null;
+  let isHost = false;
+
+  let myColor = null;
+  let current = BLACK;
+  let over = true;
+  let started = false;
+  let lastMove = null;
+  let board = emptyBoard();
+
+  let cell = 40, margin = 30, canvasPx = 640;
+
+  /* ---------- 画布与几何 ---------- */
+  function emptyBoard() {
+    return Array.from({ length: SIZE }, () => new Array(SIZE).fill(EMPTY));
+  }
+
+  function computeGeometry() {
+    const availW = window.innerWidth - 44;
+    const availH = window.innerHeight - 310;
+    canvasPx = Math.floor(Math.max(260, Math.min(availW, availH, 560)));
+    margin = Math.round(canvasPx * 0.055);
+    cell = (canvasPx - margin * 2) / (SIZE - 1);
+  }
+
+  function applyCanvasSize() {
+    computeGeometry();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = canvasPx * dpr;
+    canvas.height = canvasPx * dpr;
+    canvas.style.width = canvasPx + 'px';
+    canvas.style.height = canvasPx + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function resizeCanvas() { applyCanvasSize(); draw(); }
+
+  /* ---------- 绘制 ---------- */
+  function draw() {
+    const W = canvasPx;
+    const end = margin + cell * (SIZE - 1);
+
+    ctx.fillStyle = '#e8c088';
+    ctx.fillRect(0, 0, W, W);
+
+    ctx.strokeStyle = '#8a5a2b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < SIZE; i++) {
+      const p = margin + i * cell;
+      ctx.moveTo(margin, p); ctx.lineTo(end, p);
+      ctx.moveTo(p, margin); ctx.lineTo(p, end);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6b4423';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(margin, margin, end - margin, end - margin);
+
+    ctx.fillStyle = '#6b4423';
+    for (const [r, c] of STAR) {
+      const x = margin + c * cell, y = margin + r * cell;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(3, cell * 0.09), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        if (board[r][c] !== EMPTY) drawPiece(r, c, board[r][c]);
+      }
+    }
+
+    if (lastMove) {
+      const [r, c] = lastMove;
+      const x = margin + c * cell, y = margin + r * cell;
+      ctx.fillStyle = '#ff3b30';
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(3, cell * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPiece(r, c, color) {
+    const x = margin + c * cell, y = margin + r * cell;
+    const rad = cell * 0.42;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.38)';
+    ctx.shadowBlur = cell * 0.18;
+    ctx.shadowOffsetY = cell * 0.06;
+
+    const grad = ctx.createRadialGradient(
+      x - rad * 0.35, y - rad * 0.35, rad * 0.1, x, y, rad
+    );
+    if (color === BLACK) {
+      grad.addColorStop(0, '#5a5a5a');
+      grad.addColorStop(1, '#0d0d0d');
+    } else {
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(1, '#c9c9c9');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = color === BLACK ? '#000' : '#9a9a9a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /* ---------- 规则 ---------- */
+  function xyToRC(x, y) {
+    const ci = Math.round((x - margin) / cell);
+    const ri = Math.round((y - margin) / cell);
+    if (ri < 0 || ri >= SIZE || ci < 0 || ci >= SIZE) return null;
+    const px = margin + ci * cell, py = margin + ri * cell;
+    if ((x - px) ** 2 + (y - py) ** 2 > (cell * 0.5) ** 2) return null;
+    return [ri, ci];
+  }
+
+  function checkWin(r, c, color) {
+    for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      let count = 1;
+      for (const sign of [1, -1]) {
+        let nr = r + dr * sign, nc = c + dc * sign;
+        while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === color) {
+          count++;
+          nr += dr * sign;
+          nc += dc * sign;
+        }
+      }
+      if (count >= 5) return true;
+    }
+    return false;
+  }
+
+  function isFull() {
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (board[r][c] === EMPTY) return false;
+    return true;
+  }
+
+  /* ---------- UI 状态 ---------- */
+  function setStatus(text) { statusText.textContent = text; }
+  function setDot(color) { turnDot.classList.toggle('white', color === WHITE); }
+
+  function resetBoard() {
+    board = emptyBoard();
+    current = BLACK;
+    over = false;
+    lastMove = null;
+    draw();
+  }
+
+  function updateTurnDisplay() {
+    if (!started || over) return;
+    setDot(current);
+    setStatus(current === myColor ? '你的回合，请落子' : '对方回合...');
+  }
+
+  function setConnectedUI(on) {
+    createBtn.disabled = on;
+    joinBtn.disabled = on;
+    roomInput.disabled = on;
+  }
+
+  /* ---------- 连接清理 ---------- */
+  function cleanupConnection() {
+    if (conn) {
+      try { conn.close(); } catch(_) {}
+      conn = null;
+    }
+    if (peer) {
+      try { peer.destroy(); } catch(_) {}
+      peer = null;
+    }
+    started = false;
+    over = true;
+    myColor = null;
+    setConnectedUI(false);
+    canvas.classList.add('disabled');
+  }
+
+  /* ---------- 创建房间 ---------- */
+  function createRoom() {
+    const code = roomInput.value.trim() || String(Math.floor(1000 + Math.random() * 9000));
+    roomInput.value = code;
+
+    if (!/^[A-Za-z0-9_-]{3,12}$/.test(code)) {
+      setStatus('房间号需为 3~12 位字母或数字');
+      return;
+    }
+
+    cleanupConnection();
+    isHost = true;
+    setStatus('正在创建房间...');
+    setDot(BLACK);
+
+    peer = new Peer('gomoku-' + code, { debug: 1 });
+
+    peer.on('open', function () {
+      setConnectedUI(true);
+      setStatus('房间已创建：' + code + '，等待对方加入...');
+    });
+
+    peer.on('connection', function (c) {
+      if (conn) { try { c.close(); } catch(_){} return; }
+      conn = c;
+      bindConn(c);
+    });
+
+    peer.on('error', function (err) {
+      console.error(err);
+      if (err.type === 'unavailable-id') {
+        setStatus('房间号已被占用，换个房间号');
+        cleanupConnection();
+      } else {
+        setStatus('创建失败：' + (err.type || '网络错误'));
+        cleanupConnection();
+      }
+    });
+  }
+
+  /* ---------- 加入房间 ---------- */
+  function joinRoom() {
+    const code = roomInput.value.trim();
+    if (!/^[A-Za-z0-9_-]{3,12}$/.test(code)) {
+      setStatus('请输入正确的房间号');
+      return;
+    }
+
+    cleanupConnection();
+    isHost = false;
+    setStatus('正在加入房间 ' + code + '...');
+    setDot(WHITE);
+
+    peer = new Peer({ debug: 1 });
+
+    peer.on('open', function () {
+      const c = peer.connect('gomoku-' + code, { reliable: true });
+      conn = c;
+      bindConn(c);
+    });
+
+    peer.on('error', function (err) {
+      console.error(err);
+      if (err.type === 'peer-unavailable') {
+        setStatus('房间不存在或对方尚未创建');
+      } else {
+        setStatus('连接失败：' + (err.type || '网络错误'));
+      }
+      cleanupConnection();
+    });
+  }
+
+  /* ---------- 绑定通道 ---------- */
+  function bindConn(c) {
+    c.on('open', function () {
+      myColor = isHost ? BLACK : WHITE;
+      started = true;
+      over = false;
+      resetBoard();
+      setConnectedUI(true);
+      canvas.classList.remove('disabled');
+      updateTurnDisplay();
+    });
+
+    c.on('data', function (msg) {
+      if (!msg || typeof msg !== 'object') return;
+      handleData(msg);
+    });
+
+    c.on('close', function () {
+      if (!started && !over) return;
+      over = true;
+      started = false;
+      setStatus('对方已断开连接');
+      canvas.classList.add('disabled');
+      setConnectedUI(false);
+    });
+
+    c.on('error', function () {
+      setStatus('连接出现错误');
+    });
+  }
+
+  /* ---------- 消息处理 ---------- */
+  function handleData(msg) {
+    switch (msg.type) {
+      case 'move':
+        applyRemoteMove(msg.r, msg.c);
+        break;
+      case 'restart':
+        resetBoard();
+        updateTurnDisplay();
+        break;
+      case 'resign':
+        over = true;
+        setStatus('对方认输，你赢了！🎉');
+        canvas.classList.add('disabled');
+        break;
+    }
+  }
+
+  function applyRemoteMove(r, c) {
+    if (!started || over) return;
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return;
+    if (board[r][c] !== EMPTY) return;
+
+    const color = current;
+    board[r][c] = color;
+    lastMove = [r, c];
+    draw();
+
+    if (checkWin(r, c, color)) {
+      over = true;
+      setDot(color);
+      setStatus(color === myColor ? '你赢了！🎉' : '你输了…');
+      canvas.classList.add('disabled');
+      return;
+    }
+
+    if (isFull()) {
+      over = true;
+      setStatus('平局');
+      canvas.classList.add('disabled');
+      return;
+    }
+
+    current = color === BLACK ? WHITE : BLACK;
+    updateTurnDisplay();
+  }
+
+  /* ---------- 本地落子 ---------- */
+  function handleClick(e) {
+    if (!started || over) return;
+    if (current !== myColor) return;
+    if (!conn || !conn.open) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvasPx / rect.width);
+    const y = (e.clientY - rect.top) * (canvasPx / rect.height);
+    const pos = xyToRC(x, y);
+    if (!pos) return;
+
+    const [r, c] = pos;
+    if (board[r][c] !== EMPTY) return;
+
+    const color = current;
+    board[r][c] = color;
+    lastMove = [r, c];
+    draw();
+
+    // 先发送给对方，再判胜负，保证对方也能收到最后一手
+    try {
+      conn.send({ type: 'move', r: r, c: c });
+    } catch(_) {}
+
+    if (checkWin(r, c, color)) {
+      over = true;
+      setDot(color);
+      setStatus('你赢了！🎉');
+      canvas.classList.add('disabled');
+      return;
+    }
+
+    if (isFull()) {
+      over = true;
+      setStatus('平局');
+      canvas.classList.add('disabled');
+      return;
+    }
+
+    current = color === BLACK ? WHITE : BLACK;
+    updateTurnDisplay();
+  }
+
+  /* ---------- 按钮 ---------- */
+  function doRestart() {
+    if (!started || !conn || !conn.open) return;
+    resetBoard();
+    updateTurnDisplay();
+    try { conn.send({ type: 'restart' }); } catch(_) {}
+  }
+
+  function doResign() {
+    if (!started || over || !conn || !conn.open) return;
+    over = true;
+    try { conn.send({ type: 'resign' }); } catch(_) {}
+    setStatus('你已认输');
+    canvas.classList.add('disabled');
+  }
+
+  createBtn.addEventListener('click', createRoom);
+  joinBtn.addEventListener('click', joinRoom);
+  restartBtn.addEventListener('click', doRestart);
+  resignBtn.addEventListener('click', doResign);
+  canvas.addEventListener('click', handleClick);
+  window.addEventListener('resize', resizeCanvas);
+
+  /* ---------- 初始化 ---------- */
+  applyCanvasSize();
+  resetBoard();
+  over = true;
+  canvas.classList.add('disabled');
+  draw();
+})();
+</script>
+</body>
+</html>

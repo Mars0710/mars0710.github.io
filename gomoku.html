@@ -719,7 +719,12 @@
     }
     return {
       id: Date.now(),
-      date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      date: (() => {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) +
+              ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      })(),
       mode: mode,
       playerColor: mode === 'ai' ? playerColor : (mode === 'online' ? myColor : null),
       moves: history.map(([r, c, color]) => ({ r, c, color })),

@@ -205,7 +205,7 @@
 
   <div id="roomBar" class="room-bar hidden">
     <input id="roomInput" type="text" maxlength="6"
-           placeholder="房间号（如 4821）" autocomplete="off" spellcheck="false">
+           placeholder="房间号" autocomplete="off" spellcheck="false">
     <button id="createBtn">创建</button>
     <button id="joinBtn">加入</button>
   </div>
@@ -360,6 +360,21 @@
       return cands;
     }
 
+    // 找出 color 方"一手即可获胜"的所有着法
+    findImmediateWins(color) {
+      const wins = [];
+      const cands = this.getCandidates();
+      for (const [r, c] of cands) {
+        const id = r * SIZE + c;
+        if (this.board[id] !== 0) continue;
+        this.board[id] = color;
+        const win = this.checkWinAt(r, c, color);
+        this.board[id] = 0;
+        if (win) wins.push({ r, c });
+      }
+      return wins;
+    }
+
     pointScore(r, c, player) {
       const id = r * SIZE + c;
       this.board[id] = player;
@@ -380,6 +395,19 @@
       }
       this.board[id] = 0;
       return score;
+    }
+
+    // 着法排序评分：己方攻击 + 对手威胁加权（威胁越大，权重越高）
+    orderScore(r, c, myColor, oppColor) {
+      const attack = this.pointScore(r, c, myColor);
+      const defend = this.pointScore(r, c, oppColor);
+      let w;
+      if (defend >= 100000) w = 2.4;       // 对手活四
+      else if (defend >= 10000) w = 2.1;   // 对手冲四
+      else if (defend >= 8000) w = 1.35;   // 对手活三
+      else if (defend >= 1000) w = 1.05;   // 对手眠三
+      else w = 0.85;
+      return attack + defend * w;
     }
 
     evaluate() {
@@ -425,8 +453,7 @@
       if (cands.length === 0) return this.evaluate();
 
       const scored = cands.map(([r, c]) => {
-        const s = this.pointScore(r, c, player) +
-                  this.pointScore(r, c, 3 - player) * 0.8;
+        const s = this.orderScore(r, c, player, 3 - player);
         return { r, c, s };
       });
       scored.sort((a, b) => b.s - a.s);
@@ -460,8 +487,7 @@
       const ai = this.aiColor, human = 3 - ai;
 
       const scored = cands.map(([r, c]) => {
-        const s = this.pointScore(r, c, ai) +
-                  this.pointScore(r, c, human) * 0.8;
+        const s = this.orderScore(r, c, ai, human);
         return { r, c, s };
       });
       scored.sort((a, b) => b.s - a.s);
@@ -560,14 +586,50 @@
       return null;
     }
 
+    // 对手有多个立即胜点时的兜底选择
+    chooseBestAmongMoves(moves, depth) {
+      const ai = this.aiColor, human = 3 - ai;
+      let best = moves[0], bestSc = -Infinity;
+      for (const m of moves) {
+        const id = m.r * SIZE + m.c;
+        this.board[id] = ai;
+        this.timeout = false;
+        let sc;
+        if (this.checkWinAt(m.r, m.c, ai)) {
+          sc = 10000000;
+        } else {
+          sc = -this.negamax(depth, -Infinity, Infinity, human);
+        }
+        this.board[id] = 0;
+        if (sc > bestSc) { bestSc = sc; best = m; }
+      }
+      return { move: best, score: bestSc };
+    }
+
     search(timeLimit) {
       this.startTime = Date.now();
       this.timeLimit = timeLimit;
       this.nodes = 0;
 
-      const vcfMove = this.vcf(this.aiColor, 6, { count: 0 });
+      const ai = this.aiColor, human = 3 - ai;
+
+      // 1) 自己一手即胜
+      const myWins = this.findImmediateWins(ai);
+      if (myWins.length > 0) return myWins[0];
+
+      // 2) 对手一手即胜 → 必须堵（冲四、活四、双四都在此处理）
+      const oppWins = this.findImmediateWins(human);
+      if (oppWins.length > 0) {
+        if (oppWins.length === 1) return oppWins[0];
+        // 多个胜点：堵一个也难挽，选评估最优的
+        return this.chooseBestAmongMoves(oppWins, 2).move;
+      }
+
+      // 3) 自己 VCF 连续冲四取胜
+      const vcfMove = this.vcf(ai, 6, { count: 0 });
       if (vcfMove) return vcfMove;
 
+      // 4) 正常搜索
       let bestMove = null;
       let bestScore = -Infinity;
 
@@ -594,11 +656,41 @@
       this.timeLimit = timeLimit;
       this.nodes = 0;
 
-      const vcfMove = this.vcf(this.aiColor, 6, { count: 0 });
+      const ai = this.aiColor, human = 3 - ai;
+
+      // 1) 自己一手即胜
+      const myWins = this.findImmediateWins(ai);
+      if (myWins.length > 0) {
+        return { move: myWins[0], score: 10000000 };
+      }
+
+      // 2) 对手一手即胜 → 必须堵
+      const oppWins = this.findImmediateWins(human);
+      if (oppWins.length > 0) {
+        if (oppWins.length === 1) {
+          const w = oppWins[0];
+          const id = w.r * SIZE + w.c;
+          this.board[id] = ai;
+          let sc;
+          if (this.checkWinAt(w.r, w.c, ai)) {
+            sc = 10000000;
+          } else {
+            this.timeout = false;
+            sc = -this.negamax(3, -Infinity, Infinity, human);
+          }
+          this.board[id] = 0;
+          return { move: w, score: sc };
+        }
+        return this.chooseBestAmongMoves(oppWins, 2);
+      }
+
+      // 3) 自己 VCF
+      const vcfMove = this.vcf(ai, 6, { count: 0 });
       if (vcfMove) {
         return { move: vcfMove, score: 10000000 };
       }
 
+      // 4) 正常搜索
       let bestMove = null;
       let bestScore = -Infinity;
 
@@ -761,18 +853,24 @@
     return true;
   }
 
-  // 在给定棋盘上，检测 color 方是否有一手立即获胜的着法
-  function findImmediateWinOnBoard(b, color) {
+  // 在给定棋盘上，检测 color 方所有"一手即胜"的着法
+  function findAllImmediateWinsOnBoard(b, color) {
+    const wins = [];
     for (let r = 0; r < SIZE; r++) {
       for (let c = 0; c < SIZE; c++) {
         if (b[r][c] !== EMPTY) continue;
         b[r][c] = color;
         const win = checkWinOnBoard(b, r, c, color);
         b[r][c] = EMPTY;
-        if (win) return { r, c };
+        if (win) wins.push({ r, c });
       }
     }
-    return null;
+    return wins;
+  }
+
+  function findImmediateWinOnBoard(b, color) {
+    const arr = findAllImmediateWinsOnBoard(b, color);
+    return arr.length > 0 ? arr[0] : null;
   }
 
   function inferWinner() {
@@ -1131,12 +1229,19 @@
       boardPrev[m.r][m.c] = m.color;
     }
 
-    // 关键：先检测是否有一手立即获胜的着法
+    // 关键检测 1：自己是否有一手即胜（错失胜机）
     const immediateWin = findImmediateWinOnBoard(boardPrev, moveColor);
+
+    // 关键检测 2：对手是否有一手即胜（漏防）
+    const oppWins = findAllImmediateWinsOnBoard(boardPrev, 3 - moveColor);
+    let missedDefense = false;
+    if (oppWins.length > 0) {
+      const blocked = oppWins.some(w => w.r === playedMove.r && w.c === playedMove.c);
+      if (!blocked) missedDefense = true;
+    }
 
     let bestMove, bestScore;
     if (immediateWin) {
-      // 存在立即胜着法，直接以它为最佳推荐
       bestMove = immediateWin;
       bestScore = 10000000;
     } else {
@@ -1167,8 +1272,9 @@
     if (isBest) {
       grade = '最佳'; gradeClass = 'grade-best';
     } else if (immediateWin) {
-      // 只有在存在"一手立即获胜"着法且没走时，才判为"错失胜机"
       grade = '错失胜机'; gradeClass = 'grade-blunder';
+    } else if (missedDefense) {
+      grade = '漏防（对手可一手取胜）'; gradeClass = 'grade-blunder';
     } else if (loss <= 0) {
       grade = '好棋'; gradeClass = 'grade-good';
     } else if (loss < 1000) {

@@ -269,7 +269,6 @@
       <div class="save-section">
         <button id="saveCurrentBtn">保存当前对局</button>
         <div class="row">
-          <button id="exportBtn">导出 JSON</button>
           <button id="importBtn">导入 JSON</button>
         </div>
         <input id="importFile" type="file" accept=".json" style="display:none">
@@ -288,7 +287,6 @@
   const STAR = [[3,3],[3,11],[11,3],[11,11],[7,7]];
   const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
   const STORAGE_KEY = 'gomoku_records_v1';
-  const STATE_KEY = 'gomoku_state_v1';
 
   class GomokuAI {
     constructor(aiColor) {
@@ -649,7 +647,6 @@
   const recordsModal = document.getElementById('recordsModal');
   const recordsClose = document.getElementById('recordsClose');
   const saveCurrentBtn = document.getElementById('saveCurrentBtn');
-  const exportBtn = document.getElementById('exportBtn');
   const importBtn = document.getElementById('importBtn');
   const importFile = document.getElementById('importFile');
   const recordsList = document.getElementById('recordsList');
@@ -673,112 +670,6 @@
   let analysisHint = null;
 
   let cell = 40, margin = 30, canvasPx = 640;
-
-  /* ---------- 持久化：保存 / 恢复当前对局状态 ---------- */
-
-  function saveState() {
-    if (mode === 'online') return; // 联机状态不持久化（无法跨会话恢复连接）
-    if (replayState) return;
-    try {
-      const state = {
-        v: 1,
-        mode: mode,
-        board: board.map(row => row.slice()),
-        history: history,
-        current: current,
-        over: over,
-        lastMove: lastMove,
-        playerColor: playerColor,
-        orderChoice: orderChoice,
-        currentGameSaved: currentGameSaved,
-      };
-      localStorage.setItem(STATE_KEY, JSON.stringify(state));
-    } catch (e) {
-      console.warn('保存对局状态失败', e);
-    }
-  }
-
-  function loadState() {
-    try {
-      const s = localStorage.getItem(STATE_KEY);
-      if (!s) return null;
-      const st = JSON.parse(s);
-      if (!st || st.v !== 1) return null;
-      if (st.mode !== 'ai' && st.mode !== 'local') return null;
-      if (!Array.isArray(st.board) || st.board.length !== SIZE) return null;
-      // 校验棋盘
-      for (let r = 0; r < SIZE; r++) {
-        if (!Array.isArray(st.board[r]) || st.board[r].length !== SIZE) return null;
-      }
-      return st;
-    } catch (e) {
-      console.warn('读取对局状态失败', e);
-      return null;
-    }
-  }
-
-  function clearState() {
-    try { localStorage.removeItem(STATE_KEY); } catch (e) {}
-  }
-
-  function restoreState() {
-    const st = loadState();
-    if (!st) return false;
-
-    mode = st.mode;
-    board = st.board.map(row => row.map(v => (v === 1 || v === 2) ? v : 0));
-    history = Array.isArray(st.history) ? st.history.filter(m =>
-      Array.isArray(m) && m.length === 3 &&
-      m[0] >= 0 && m[0] < SIZE && m[1] >= 0 && m[1] < SIZE &&
-      (m[2] === 1 || m[2] === 2)
-    ) : [];
-    current = (st.current === WHITE) ? WHITE : BLACK;
-    over = !!st.over;
-    lastMove = Array.isArray(st.lastMove) && st.lastMove.length === 2 ? st.lastMove : null;
-    playerColor = (st.playerColor === WHITE) ? WHITE : BLACK;
-    orderChoice = (st.orderChoice === 'first' || st.orderChoice === 'second' || st.orderChoice === 'random')
-      ? st.orderChoice : 'first';
-    currentGameSaved = !!st.currentGameSaved;
-
-    // 同步 Tab 高亮
-    tabLocal.classList.toggle('active', mode === 'local');
-    tabOnline.classList.toggle('active', mode === 'online');
-    tabAI.classList.toggle('active', mode === 'ai');
-    orderBar.classList.toggle('hidden', mode !== 'ai');
-    orderFirst.classList.toggle('active', orderChoice === 'first');
-    orderSecond.classList.toggle('active', orderChoice === 'second');
-    orderRandom.classList.toggle('active', orderChoice === 'random');
-
-    roomBar.classList.add('hidden');
-    chatBox.classList.add('hidden');
-    chatBar.classList.add('hidden');
-    undoBtn.classList.remove('hidden');
-    resignBtn.classList.add('hidden');
-    leaveBtn.classList.add('hidden');
-
-    hintText.textContent = mode === 'ai'
-      ? ('人机对战 · 你执' + (playerColor === BLACK ? '黑（先手）' : '白（后手）') +
-         ' · AI 执' + (playerColor === BLACK ? '白' : '黑'))
-      : '同一设备轮流落子 · 黑先白后';
-
-    aiThinking = false;
-    aiSeq++;
-    analysisHint = null;
-
-    // 根据历史判断是否已结束
-    if (!over && history.length > 0) {
-      const last = history[history.length - 1];
-      if (checkWinOnBoard(board, last[0], last[1], last[2])) {
-        over = true;
-      } else if (isBoardFull(board)) {
-        over = true;
-      }
-    }
-
-    return true;
-  }
-
-  /* ---------- 记录相关 ---------- */
 
   function loadRecords() {
     try {
@@ -872,7 +763,6 @@
     recs.push(rec);
     if (saveRecordsToStorage(recs)) {
       currentGameSaved = true;
-      saveState();
     } else {
       console.error('自动保存失败');
     }
@@ -885,6 +775,18 @@
 
   function closeRecords() {
     recordsModal.classList.add('hidden');
+  }
+
+  function exportSingleRecord(rec) {
+    const blob = new Blob([JSON.stringify([rec], null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gomoku-' + (rec.date || '').replace(/[^0-9]/g, '') + '-' + rec.id + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function renderRecordsList() {
@@ -910,12 +812,17 @@
       replayBtn.textContent = '回放';
       replayBtn.dataset.action = 'replay';
       replayBtn.dataset.id = rec.id;
+      const exportBtn = document.createElement('button');
+      exportBtn.textContent = '导出';
+      exportBtn.dataset.action = 'export';
+      exportBtn.dataset.id = rec.id;
       const delBtn = document.createElement('button');
       delBtn.textContent = '删除';
       delBtn.className = 'del';
       delBtn.dataset.action = 'delete';
       delBtn.dataset.id = rec.id;
       actions.appendChild(replayBtn);
+      actions.appendChild(exportBtn);
       actions.appendChild(delBtn);
       div.appendChild(info);
       div.appendChild(actions);
@@ -932,6 +839,10 @@
       const recs = loadRecords();
       const rec = recs.find(r => r.id === id);
       if (rec) startReplay(rec);
+    } else if (action === 'export') {
+      const recs = loadRecords();
+      const rec = recs.find(r => r.id === id);
+      if (rec) exportSingleRecord(rec);
     } else if (action === 'delete') {
       let recs = loadRecords();
       recs = recs.filter(r => r.id !== id);
@@ -956,32 +867,14 @@
     recs.push(rec);
     if (saveRecordsToStorage(recs)) {
       currentGameSaved = true;
-      saveState();
       renderRecordsList();
     } else {
       alert('保存失败！可能原因：\n' +
             '1. 浏览器处于隐私/无痕模式\n' +
             '2. 通过 file:// 打开且浏览器限制 localStorage\n' +
             '3. 存储空间已满\n\n' +
-            '请尝试用 http(s) 打开页面，或点击「导出 JSON」备份。');
+            '请尝试用 http(s) 打开页面，或点击「导出」备份。');
     }
-  });
-
-  exportBtn.addEventListener('click', function () {
-    const recs = loadRecords();
-    if (recs.length === 0) {
-      alert('没有可导出的记录');
-      return;
-    }
-    const blob = new Blob([JSON.stringify(recs, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'gomoku-records-' + new Date().toISOString().slice(0, 10) + '.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
   importBtn.addEventListener('click', function () {
@@ -1104,6 +997,16 @@
         const result = analyzeStep(rec, idx);
         if (token !== analyzeToken) return;
 
+        if (!result) {
+          analysisGrade.textContent = '-';
+          analysisGrade.className = 'grade';
+          analysisActual.textContent = '-';
+          analysisBest.textContent = '-';
+          analysisHint = null;
+          draw();
+          return;
+        }
+
         analysisGrade.textContent = result.grade;
         analysisGrade.className = 'grade ' + result.gradeClass;
 
@@ -1186,7 +1089,10 @@
   function analyzeStep(rec, idx) {
     const playedMove = rec.moves[idx - 1];
     const moveColor = playedMove.color;
-    const colorLabel = moveColor === BLACK ? '黑' : '白';
+
+    if (moveColor !== BLACK) return null;
+
+    const colorLabel = '黑';
 
     const boardPrev = emptyBoard();
     for (let i = 0; i < idx - 1; i++) {
@@ -1540,7 +1446,6 @@
 
     applyCanvasSize();
     draw();
-    saveState();
 
     if (mode === 'ai') {
       if (playerColor === WHITE) {
@@ -1717,7 +1622,6 @@
         setStatus('AI 赢了！');
         canvas.classList.add('disabled');
         onGameEnd(aiColor);
-        saveState();
         return;
       }
 
@@ -1733,20 +1637,17 @@
           setStatus('AI 赢了！');
           canvas.classList.add('disabled');
           onGameEnd(aiColor);
-          saveState();
           return;
         }
         if (isFull()) {
           over = true; setStatus('平局');
           canvas.classList.add('disabled');
           onGameEnd(0);
-          saveState();
           return;
         }
         current = playerColor;
         canvas.classList.remove('disabled');
         updateTurnDisplay();
-        saveState();
         return;
       }
 
@@ -1760,7 +1661,6 @@
       if (!move) {
         over = true; setStatus('平局');
         onGameEnd(0);
-        saveState();
         return;
       }
       const r = move.r, c = move.c;
@@ -1781,7 +1681,6 @@
         setStatus('AI 赢了！');
         canvas.classList.add('disabled');
         onGameEnd(aiColor);
-        saveState();
         return;
       }
       if (isFull()) {
@@ -1789,14 +1688,12 @@
         setStatus('平局');
         canvas.classList.add('disabled');
         onGameEnd(0);
-        saveState();
         return;
       }
 
       current = playerColor;
       canvas.classList.remove('disabled');
       updateTurnDisplay();
-      saveState();
     }, delay);
   }
 
@@ -1840,20 +1737,17 @@
       }
       canvas.classList.add('disabled');
       onGameEnd(color);
-      saveState();
       return;
     }
     if (isFull()) {
       over = true; setStatus('平局');
       canvas.classList.add('disabled');
       onGameEnd(0);
-      saveState();
       return;
     }
 
     current = color === BLACK ? WHITE : BLACK;
     updateTurnDisplay();
-    saveState();
 
     if (mode === 'ai' && current === 3 - playerColor) {
       aiMove();
@@ -1879,7 +1773,6 @@
       canvas.classList.remove('disabled');
       draw();
       updateTurnDisplay();
-      saveState();
       return;
     }
 
@@ -1907,12 +1800,10 @@
         current = BLACK;
         lastMove = null;
         updateTurnDisplay();
-        saveState();
         aiMove();
         return;
       }
       updateTurnDisplay();
-      saveState();
     }
   }
 
@@ -1931,7 +1822,6 @@
     if (mode === 'local' || mode === 'ai') {
       resetBoard();
       canvas.classList.remove('disabled');
-      saveState();
       if (mode === 'ai') {
         updateAiHint();
         if (playerColor === WHITE) {
@@ -1998,46 +1888,19 @@
   canvas.addEventListener('click', handleClick);
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('pagehide', function () {
-    saveState();
     if (conn) { try { conn.close(); } catch(_) {} }
     if (peer) { try { peer.destroy(); } catch(_) {} }
   });
-  window.addEventListener('beforeunload', function () {
-    saveState();
-  });
-
-  /* ---------- 启动 ---------- */
 
   applyCanvasSize();
+  resetBoard();
   setRoomBusy(false);
   setChatEnabled(false);
-
-  const restored = restoreState();
-  if (restored) {
-    draw();
-    if (over) {
-      const w = inferWinner();
-      if (w === 0) setStatus('平局');
-      else if (w) {
-        if (mode === 'local') setDot(w);
-        setStatus(mode === 'local'
-          ? (w === BLACK ? '黑棋获胜！🎉' : '白棋获胜！🎉')
-          : (w === playerColor ? '你赢了！🎉' : '你输了…'));
-      } else {
-        setStatus('已恢复上一局');
-      }
-      canvas.classList.add('disabled');
-      updateTurnDisplay();
-    } else {
-      updateTurnDisplay();
-      if (mode === 'ai' && current === 3 - playerColor) {
-        aiMove();
-      }
-    }
+  draw();
+  updateAiHint();
+  if (mode === 'ai' && playerColor === WHITE) {
+    aiMove();
   } else {
-    resetBoard();
-    draw();
-    updateAiHint();
     updateTurnDisplay();
   }
 
@@ -2049,7 +1912,7 @@
     } catch (e) {
       console.warn('localStorage 不可用', e);
       setTimeout(function () {
-        alert('提示：当前浏览器环境无法使用本地存储（可能是隐私/无痕模式，或用 file:// 打开被限制）。\n\n对局仍可正常进行，但不会自动保存。你可以在结束后点击「记录」→「导出 JSON」手动备份。');
+        alert('提示：当前浏览器环境无法使用本地存储（可能是隐私/无痕模式，或用 file:// 打开被限制）。\n\n对局仍可正常进行，但不会自动保存。你可以在结束后点击「记录」→ 每盘棋的「导出」手动备份。');
       }, 600);
     }
   })();

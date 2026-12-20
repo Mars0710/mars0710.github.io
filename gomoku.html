@@ -288,6 +288,19 @@
   const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
   const STORAGE_KEY = 'gomoku_records_v1';
 
+  function formatLocalDateTime(d) {
+    d = d || new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+           ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function formatLocalDate(d) {
+    d = d || new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
   class GomokuAI {
     constructor(aiColor) {
       this.aiColor = aiColor || WHITE;
@@ -719,12 +732,7 @@
     }
     return {
       id: Date.now(),
-      date: (() => {
-        const d = new Date();
-        const pad = n => String(n).padStart(2, '0');
-        return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) +
-              ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-      })(),
+      date: formatLocalDateTime(new Date()),
       mode: mode,
       playerColor: mode === 'ai' ? playerColor : (mode === 'online' ? myColor : null),
       moves: history.map(([r, c, color]) => ({ r, c, color })),
@@ -1003,7 +1011,7 @@
         if (token !== analyzeToken) return;
 
         if (!result) {
-          analysisGrade.textContent = '-';
+          analysisGrade.textContent = '跳过（AI 走法）';
           analysisGrade.className = 'grade';
           analysisActual.textContent = '-';
           analysisBest.textContent = '-';
@@ -1095,9 +1103,13 @@
     const playedMove = rec.moves[idx - 1];
     const moveColor = playedMove.color;
 
-    if (moveColor !== BLACK) return null;
+    // 仅在人机模式下跳过 AI 的走法（AI 的走法无评价意义）
+    if (rec.mode === 'ai' && rec.playerColor) {
+      const aiColor = 3 - rec.playerColor;
+      if (moveColor === aiColor) return null;
+    }
 
-    const colorLabel = '黑';
+    const colorLabel = moveColor === BLACK ? '黑' : '白';
 
     const boardPrev = emptyBoard();
     for (let i = 0; i < idx - 1; i++) {

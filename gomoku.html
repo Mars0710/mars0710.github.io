@@ -1170,7 +1170,7 @@
   }
 
   function computeGeometry() {
-    const availW = window.innerWidth - 44;
+    const availW = Math.min(window.innerWidth - 44, 406);
     const availH = window.innerHeight - (mode === 'local' ? 260 : 430);
     canvasPx = Math.floor(Math.max(230, Math.min(availW, availH, 560)));
     margin = Math.round(canvasPx * 0.055);

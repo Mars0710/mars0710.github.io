@@ -205,7 +205,7 @@
 
   <div id="roomBar" class="room-bar hidden">
     <input id="roomInput" type="text" maxlength="6"
-           placeholder="房间号（如 4821）" autocomplete="off" spellcheck="false">
+           placeholder="房间号" autocomplete="off" spellcheck="false">
     <button id="createBtn">创建</button>
     <button id="joinBtn">加入</button>
   </div>
@@ -229,7 +229,6 @@
     <button id="replayPrev">←</button>
     <span id="replayInfo">0 / 0</span>
     <button id="replayNext">→</button>
-    <button id="replayAnalyze">分析</button>
     <button id="replayExit">退出</button>
   </div>
 
@@ -290,9 +289,6 @@
   const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
   const STORAGE_KEY = 'gomoku_records_v1';
 
-  /* =========================================================
-   *  AI 引擎
-   * ========================================================= */
   class GomokuAI {
     constructor(aiColor) {
       this.aiColor = aiColor || WHITE;
@@ -613,9 +609,6 @@
     }
   }
 
-  /* =========================================================
-   *  页面与状态
-   * ========================================================= */
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
   const turnDot = document.getElementById('turnDot');
@@ -646,7 +639,6 @@
   const replayPrev = document.getElementById('replayPrev');
   const replayNext = document.getElementById('replayNext');
   const replayInfo = document.getElementById('replayInfo');
-  const replayAnalyze = document.getElementById('replayAnalyze');
   const replayExit = document.getElementById('replayExit');
   const analysisPanel = document.getElementById('analysisPanel');
   const analysisGrade = document.getElementById('analysisGrade');
@@ -676,12 +668,10 @@
   let aiSeq = 0;
   let currentGameSaved = false;
   let replayState = null;
+  let analyzeToken = 0;
 
   let cell = 40, margin = 30, canvasPx = 640;
 
-  /* =========================================================
-   *  存储
-   * ========================================================= */
   function loadRecords() {
     try {
       const s = localStorage.getItem(STORAGE_KEY);
@@ -779,9 +769,6 @@
     }
   }
 
-  /* =========================================================
-   *  记录面板
-   * ========================================================= */
   function openRecords() {
     recordsModal.classList.remove('hidden');
     renderRecordsList();
@@ -854,9 +841,7 @@
       return;
     }
     let winner = null;
-    if (over) {
-      winner = inferWinner();
-    }
+    if (over) winner = inferWinner();
     const rec = buildRecord(winner);
     const recs = loadRecords();
     recs.push(rec);
@@ -927,9 +912,6 @@
     reader.readAsText(file);
   });
 
-  /* =========================================================
-   *  回放
-   * ========================================================= */
   function startReplay(rec) {
     closeRecords();
     if (replayState) exitReplay();
@@ -954,7 +936,6 @@
     aiSeq++;
     canvas.classList.add('disabled');
     replayBar.classList.remove('hidden');
-    analysisPanel.classList.add('hidden');
     restartBtn.disabled = true;
     undoBtn.disabled = true;
     recordsBtn.disabled = true;
@@ -981,8 +962,50 @@
     replayInfo.textContent = idx + ' / ' + rec.moves.length;
     replayPrev.disabled = idx <= 0;
     replayNext.disabled = idx >= rec.moves.length;
-    replayAnalyze.disabled = idx === 0;
-    analysisPanel.classList.add('hidden');
+
+    if (idx > 0) {
+      scheduleAnalysis(rec, idx);
+    } else {
+      analyzeToken++;
+      analysisPanel.classList.add('hidden');
+      analysisGrade.textContent = '-';
+      analysisActual.textContent = '-';
+      analysisBest.textContent = '-';
+    }
+  }
+
+  function scheduleAnalysis(rec, idx) {
+    analyzeToken++;
+    const token = analyzeToken;
+
+    analysisPanel.classList.remove('hidden');
+    analysisGrade.textContent = '分析中...';
+    analysisGrade.className = 'grade';
+    analysisActual.textContent = '-';
+    analysisBest.textContent = '-';
+
+    setTimeout(function () {
+      if (token !== analyzeToken) return;
+      try {
+        const result = analyzeStep(rec, idx);
+        if (token !== analyzeToken) return;
+
+        analysisGrade.textContent = result.grade;
+        analysisGrade.className = 'grade ' + result.gradeClass;
+
+        analysisActual.textContent =
+          result.colorLabel + ' (' + result.actual.r + ', ' + result.actual.c + ')';
+
+        if (result.best) {
+          analysisBest.textContent =
+            result.colorLabel + ' (' + result.best.r + ', ' + result.best.c + ')';
+        } else {
+          analysisBest.textContent = '-';
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }, 30);
   }
 
   replayPrev.addEventListener('click', function () {
@@ -1002,6 +1025,7 @@
 
   function exitReplay() {
     if (!replayState) return;
+    analyzeToken++;
     const st = replayState;
     board = st.savedBoard;
     history = st.savedHistory;
@@ -1025,9 +1049,6 @@
     updateTurnDisplay();
   }
 
-  /* =========================================================
-   *  AI 着法分析
-   * ========================================================= */
   function cloneBoard(b) {
     const nb = emptyBoard();
     for (let r = 0; r < SIZE; r++)
@@ -1095,44 +1116,6 @@
     };
   }
 
-  replayAnalyze.addEventListener('click', function () {
-    if (!replayState) return;
-    const rec = replayState.record;
-    const idx = replayState.stepIndex;
-    if (idx === 0) return;
-
-    replayAnalyze.disabled = true;
-    replayAnalyze.textContent = '分析中...';
-
-    setTimeout(function () {
-      try {
-        const result = analyzeStep(rec, idx);
-
-        analysisPanel.classList.remove('hidden');
-
-        analysisGrade.textContent = result.grade;
-        analysisGrade.className = 'grade ' + result.gradeClass;
-
-        analysisActual.textContent =
-          result.colorLabel + ' (' + result.actual.r + ', ' + result.actual.c + ')';
-
-        if (result.best) {
-          analysisBest.textContent =
-            result.colorLabel + ' (' + result.best.r + ', ' + result.best.c + ')';
-        } else {
-          analysisBest.textContent = '-';
-        }
-      } catch (e) {
-        console.error(e);
-      }
-      replayAnalyze.disabled = false;
-      replayAnalyze.textContent = '分析';
-    }, 50);
-  });
-
-  /* =========================================================
-   *  画布与绘制
-   * ========================================================= */
   function emptyBoard() {
     return Array.from({ length: SIZE }, () => new Array(SIZE).fill(EMPTY));
   }
@@ -1229,7 +1212,6 @@
     ctx.stroke();
   }
 
-  /* ---------- 规则 ---------- */
   function xyToRC(x, y) {
     const ci = Math.round((x - margin) / cell);
     const ri = Math.round((y - margin) / cell);
@@ -1260,7 +1242,6 @@
     return null;
   }
 
-  /* ---------- UI 状态 ---------- */
   function setStatus(text) { statusText.textContent = text; }
   function setDot(color) { turnDot.classList.toggle('white', color === WHITE); }
 
@@ -1355,7 +1336,6 @@
     }
   }
 
-  /* ---------- 模式切换 ---------- */
   function switchMode(newMode) {
     if (mode === newMode) return;
     cleanupConnection();
@@ -1497,7 +1477,6 @@
     });
   }
 
-  /* ---------- 联机消息 ---------- */
   function handleData(msg) {
     switch (msg.type) {
       case 'move': applyRemoteMove(msg.r, msg.c); break;
@@ -1549,7 +1528,6 @@
     updateTurnDisplay();
   }
 
-  /* ---------- AI 落子 ---------- */
   function aiMove() {
     if (mode !== 'ai' || over) return;
     const aiColor = 3 - playerColor;
@@ -1638,7 +1616,8 @@
         return;
       }
       if (isFull()) {
-        over = true; setStatus('平局');
+        over = true;
+        setStatus('平局');
         canvas.classList.add('disabled');
         onGameEnd(0);
         return;
@@ -1650,7 +1629,6 @@
     }, delay);
   }
 
-  /* ---------- 点击落子 ---------- */
   function handleClick(e) {
     if (over || aiThinking) return;
     if (replayState) return;
@@ -1708,7 +1686,6 @@
     }
   }
 
-  /* ---------- 悔棋 ---------- */
   function undoLocal() {
     if (aiThinking || replayState) return;
 
@@ -1762,7 +1739,6 @@
     }
   }
 
-  /* ---------- 聊天 ---------- */
   function sendChat() {
     if (mode !== 'online' || !conn || !conn.open) return;
     const text = chatInput.value.trim().slice(0, 120);
@@ -1773,7 +1749,6 @@
     chatInput.focus();
   }
 
-  /* ---------- 按钮 ---------- */
   function doRestart() {
     if (replayState) return;
     if (mode === 'local' || mode === 'ai') {
@@ -1821,7 +1796,6 @@
     appendChat('', '你已离开房间', 'sys');
   }
 
-  /* ---------- 绑定事件 ---------- */
   tabLocal.addEventListener('click', function () { if (!replayState) switchMode('local'); });
   tabOnline.addEventListener('click', function () { if (!replayState) switchMode('online'); });
   tabAI.addEventListener('click', function () { if (!replayState) switchMode('ai'); });
@@ -1850,7 +1824,6 @@
     if (peer) { try { peer.destroy(); } catch(_) {} }
   });
 
-  /* ---------- 初始化 ---------- */
   applyCanvasSize();
   resetBoard();
   setRoomBusy(false);

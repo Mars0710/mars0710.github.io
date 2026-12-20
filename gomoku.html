@@ -669,6 +669,7 @@
   let currentGameSaved = false;
   let replayState = null;
   let analyzeToken = 0;
+  let analysisHint = null;
 
   let cell = 40, margin = 30, canvasPx = 640;
 
@@ -934,6 +935,7 @@
     over = true;
     aiThinking = false;
     aiSeq++;
+    analysisHint = null;
     canvas.classList.add('disabled');
     replayBar.classList.remove('hidden');
     restartBtn.disabled = true;
@@ -957,7 +959,8 @@
       board[m.r][m.c] = m.color;
     }
     lastMove = idx > 0 ? [rec.moves[idx - 1].r, rec.moves[idx - 1].c] : null;
-    draw();
+
+    analysisHint = null;
 
     replayInfo.textContent = idx + ' / ' + rec.moves.length;
     replayPrev.disabled = idx <= 0;
@@ -972,6 +975,8 @@
       analysisActual.textContent = '-';
       analysisBest.textContent = '-';
     }
+
+    draw();
   }
 
   function scheduleAnalysis(rec, idx) {
@@ -1002,6 +1007,17 @@
         } else {
           analysisBest.textContent = '-';
         }
+
+        const playedMove = rec.moves[idx - 1];
+        if (result.best &&
+            (result.best.r !== playedMove.r || result.best.c !== playedMove.c)) {
+          analysisHint = {
+            r: result.best.r,
+            c: result.best.c,
+            color: playedMove.color
+          };
+          draw();
+        }
       } catch (e) {
         console.error(e);
       }
@@ -1026,6 +1042,7 @@
   function exitReplay() {
     if (!replayState) return;
     analyzeToken++;
+    analysisHint = null;
     const st = replayState;
     board = st.savedBoard;
     history = st.savedHistory;
@@ -1181,6 +1198,10 @@
       ctx.arc(x, y, Math.max(3, cell * 0.11), 0, Math.PI * 2);
       ctx.fill();
     }
+
+    if (analysisHint && replayState) {
+      drawHintPiece(analysisHint.r, analysisHint.c, analysisHint.color);
+    }
   }
 
   function drawPiece(r, c, color) {
@@ -1210,6 +1231,37 @@
     ctx.beginPath();
     ctx.arc(x, y, rad, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  function drawHintPiece(r, c, color) {
+    const x = margin + c * cell, y = margin + r * cell;
+    const rad = cell * 0.42;
+
+    ctx.save();
+    ctx.globalAlpha = 0.40;
+    const grad = ctx.createRadialGradient(
+      x - rad * 0.35, y - rad * 0.35, rad * 0.1, x, y, rad
+    );
+    if (color === BLACK) {
+      grad.addColorStop(0, '#5a5a5a'); grad.addColorStop(1, '#0d0d0d');
+    } else {
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, '#c9c9c9');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = Math.max(1.5, cell * 0.05);
+    ctx.setLineDash([Math.max(3, cell * 0.14), Math.max(2, cell * 0.1)]);
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function xyToRC(x, y) {
@@ -1260,6 +1312,7 @@
     lastMove = null;
     aiThinking = false;
     currentGameSaved = false;
+    analysisHint = null;
     if (mode === 'ai') {
       playerColor = decidePlayerColor();
     }

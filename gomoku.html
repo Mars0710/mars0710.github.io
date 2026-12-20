@@ -2,80 +2,65 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>五子棋 · 本地 / 联机</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>五子棋 · 人机 / 联机 / 本地</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; padding: 0;
-    min-height: 100%;
+    margin: 0; padding: 0; min-height: 100%;
     background: radial-gradient(circle at 50% 0%, #3a3a48 0%, #24242c 70%);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
                  "Microsoft YaHei", Arial, sans-serif;
-    color: #eee;
-    user-select: none;
+    color: #eee; user-select: none;
   }
   body {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 10px;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow-y: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px; min-height: 100vh; overflow-y: auto;
   }
   .card {
-    background: #34343f;
-    border-radius: 18px;
-    padding: 12px 12px 10px;
+    background: #34343f; border-radius: 18px; padding: 12px 12px 10px;
     box-shadow: 0 18px 50px rgba(0,0,0,.55);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    max-width: 430px;
-    flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center;
+    width: 100%; max-width: 430px;
   }
-  h1 {
-    font-size: 16px; font-weight: 600; margin: 0 0 8px;
-    letter-spacing: 6px; color: #f0d9b5; text-indent: 6px;
-    flex-shrink: 0;
-  }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 8px; letter-spacing: 6px;
+       color: #f0d9b5; text-indent: 6px; }
   .tabs {
     display: flex; gap: 6px; width: 100%; margin-bottom: 10px;
     background: #2a2a34; padding: 4px; border-radius: 11px;
-    flex-shrink: 0;
   }
   .tabs button {
     flex: 1; padding: 8px 6px; border-radius: 8px; border: none;
     background: transparent; color: #9a9ab0; font-size: 13px;
     font-weight: 500; cursor: pointer; transition: .15s;
   }
-  .tabs button.active {
-    background: #5c5c7a; color: #fff; font-weight: 600;
+  .tabs button.active { background: #5c5c7a; color: #fff; font-weight: 600; }
+  .order-bar {
+    display: flex; gap: 4px; width: 100%; margin-bottom: 8px;
+    background: #2a2a34; padding: 3px; border-radius: 10px;
   }
-  .room-bar {
-    display: flex; gap: 6px; width: 100%; margin-bottom: 8px;
-    flex-shrink: 0;
+  .order-bar button {
+    flex: 1; padding: 7px 6px; border-radius: 7px; border: none;
+    background: transparent; color: #9a9ab0; font-size: 12px;
+    font-weight: 500; cursor: pointer; transition: .15s;
   }
+  .order-bar button.active {
+    background: #4c4c60; color: #fff; font-weight: 600;
+  }
+  .room-bar { display: flex; gap: 6px; width: 100%; margin-bottom: 8px; }
   .room-bar input {
-    flex: 1; min-width: 0;
-    padding: 9px 10px; border-radius: 9px;
+    flex: 1; min-width: 0; padding: 9px 10px; border-radius: 9px;
     border: 1px solid #55556a; background: #2a2a34; color: #eee;
     font-size: 14px; outline: none; font-family: inherit;
     text-align: center; letter-spacing: 2px;
   }
   .room-bar input:disabled { opacity: .45; }
-  .room-bar button {
-    flex: 0 0 auto; padding: 9px 12px; font-size: 13px;
-  }
+  .room-bar button { flex: 0 0 auto; padding: 9px 12px; font-size: 13px; }
   .status {
     display: flex; align-items: center; justify-content: center; gap: 8px;
     margin-bottom: 6px; font-size: 14px; min-height: 22px;
     text-align: center; line-height: 1.35;
-    flex-shrink: 0;
   }
   .dot {
     width: 14px; height: 14px; border-radius: 50%;
@@ -86,24 +71,13 @@
     background: radial-gradient(circle at 35% 30%, #fff, #c4c4c4 75%);
     box-shadow: 0 0 0 2px #999;
   }
-
-  /* 关键：禁止 flex 压缩，锁定 1:1 宽高比 */
   canvas {
-    display: block;
-    border-radius: 12px;
-    cursor: pointer;
-    background: #e8c088;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
-    touch-action: manipulation;
-    flex-shrink: 0;
-    aspect-ratio: 1 / 1;
+    display: block; border-radius: 12px; cursor: pointer;
+    background: #e8c088; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    max-width: 100%; height: auto; touch-action: manipulation;
   }
   canvas.disabled { cursor: default; }
-
-  .bar {
-    display: flex; gap: 8px; margin-top: 10px; width: 100%;
-    flex-shrink: 0;
-  }
+  .bar { display: flex; gap: 8px; margin-top: 10px; width: 100%; }
   button {
     padding: 10px 8px; border: none; border-radius: 10px;
     font-size: 13px; font-weight: 500; cursor: pointer;
@@ -115,45 +89,28 @@
   button:disabled { opacity: .38; cursor: not-allowed; }
 
   .chat-box {
-    width: 100%;
-    height: 78px;
-    margin-top: 10px;
-    padding: 6px 8px;
-    border-radius: 9px;
-    background: #2a2a34;
-    border: 1px solid #454558;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    font-size: 12px;
-    line-height: 1.45;
-    color: #ddd;
-    text-align: left;
-    word-break: break-word;
-    flex-shrink: 0;
+    width: 100%; height: 78px; margin-top: 10px; padding: 6px 8px;
+    border-radius: 9px; background: #2a2a34; border: 1px solid #454558;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    font-size: 12px; line-height: 1.45; color: #ddd;
+    text-align: left; word-break: break-word;
   }
   .chat-msg { margin-bottom: 2px; }
   .chat-msg .who { color: #f0d9b5; margin-right: 4px; }
   .chat-msg.me { color: #cfe3ff; }
   .chat-msg.opp { color: #e8e8e8; }
   .chat-msg.sys { color: #8a8a9a; text-align: center; }
-  .chat-bar {
-    display: flex; gap: 6px; width: 100%; margin-top: 6px;
-    flex-shrink: 0;
-  }
+  .chat-bar { display: flex; gap: 6px; width: 100%; margin-top: 6px; }
   .chat-bar input {
-    flex: 1; min-width: 0;
-    padding: 8px 10px; border-radius: 9px;
+    flex: 1; min-width: 0; padding: 8px 10px; border-radius: 9px;
     border: 1px solid #55556a; background: #2a2a34; color: #eee;
     font-size: 14px; outline: none; font-family: inherit;
   }
   .chat-bar input:disabled { opacity: .45; }
   .chat-bar button { flex: 0 0 auto; padding: 8px 14px; font-size: 13px; }
 
-  .hint {
-    margin-top: 8px; font-size: 11px; color: #8a8a9a;
-    text-align: center; line-height: 1.4;
-    flex-shrink: 0;
-  }
+  .hint { margin-top: 8px; font-size: 11px; color: #8a8a9a;
+          text-align: center; line-height: 1.4; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -162,40 +119,47 @@
   <h1>五子棋</h1>
 
   <div class="tabs">
-    <button id="tabOnline" class="active">联机对战</button>
+    <button id="tabAI" class="active">人机对战</button>
+    <button id="tabOnline">联机对战</button>
     <button id="tabLocal">本地双人</button>
   </div>
 
-  <div id="roomBar" class="room-bar">
+  <div id="orderBar" class="order-bar">
+    <button id="orderFirst" class="active">先手</button>
+    <button id="orderSecond">后手</button>
+    <button id="orderRandom">随机</button>
+  </div>
+
+  <div id="roomBar" class="room-bar hidden">
     <input id="roomInput" type="text" maxlength="6"
-           placeholder="房间号" autocomplete="off" spellcheck="false">
+           placeholder="房间号（如 4821）" autocomplete="off" spellcheck="false">
     <button id="createBtn">创建</button>
     <button id="joinBtn">加入</button>
   </div>
 
   <div class="status">
     <span id="turnDot" class="dot"></span>
-    <span id="statusText">请创建或加入房间</span>
+    <span id="statusText">你的回合，请落子</span>
   </div>
 
-  <canvas id="board" class="disabled"></canvas>
+  <canvas id="board"></canvas>
 
   <div class="bar">
     <button id="restartBtn">重新开始</button>
-    <button id="undoBtn" class="hidden">悔棋</button>
-    <button id="resignBtn">认输</button>
-    <button id="leaveBtn" disabled>取消/离开</button>
+    <button id="undoBtn">悔棋</button>
+    <button id="resignBtn" class="hidden">认输</button>
+    <button id="leaveBtn" class="hidden" disabled>取消/离开</button>
   </div>
 
-  <div id="chatBox" class="chat-box"></div>
-  <div id="chatBar" class="chat-bar">
+  <div id="chatBox" class="chat-box hidden"></div>
+  <div id="chatBar" class="chat-bar hidden">
     <input id="chatInput" type="text" maxlength="120"
            placeholder="连接后可以发消息..." autocomplete="off" disabled>
     <button id="sendBtn" disabled>发送</button>
   </div>
 
   <div class="hint" id="hintText">
-    一人创建房间，另一人输入相同房间号加入 · 支持聊天
+    人机对战 · 你执黑（先手） · AI 执白
   </div>
 </div>
 
@@ -206,14 +170,243 @@
   const SIZE = 15;
   const BLACK = 1, WHITE = 2, EMPTY = 0;
   const STAR = [[3,3],[3,11],[11,3],[11,11],[7,7]];
+  const DIRS = [[0,1],[1,0],[1,1],[1,-1]];
 
+  /* =========================================================
+   *  AI 引擎：Negamax + Alpha-Beta + 候选点排序 + 迭代加深
+   * ========================================================= */
+  class GomokuAI {
+    constructor(aiColor) {
+      this.aiColor = aiColor || WHITE;
+      this.board = new Int8Array(SIZE * SIZE);
+      this.timeLimit = 1200;
+      this.startTime = 0;
+      this.timeout = false;
+      this.nodes = 0;
+    }
+
+    setBoard(board2d) {
+      for (let r = 0; r < SIZE; r++)
+        for (let c = 0; c < SIZE; c++)
+          this.board[r * SIZE + c] = board2d[r][c];
+    }
+
+    inside(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+
+    checkWinAt(r, c, player) {
+      for (const [dr, dc] of DIRS) {
+        let cnt = 1;
+        for (const sign of [1, -1]) {
+          let nr = r + dr * sign, nc = c + dc * sign;
+          while (this.inside(nr, nc) && this.board[nr * SIZE + nc] === player) {
+            cnt++; nr += dr * sign; nc += dc * sign;
+          }
+        }
+        if (cnt >= 5) return true;
+      }
+      return false;
+    }
+
+    getCandidates() {
+      let hasPiece = false;
+      for (let i = 0; i < SIZE * SIZE; i++) {
+        if (this.board[i] !== 0) { hasPiece = true; break; }
+      }
+      if (!hasPiece) return [[7, 7]];
+
+      const cands = [];
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          if (this.board[r * SIZE + c] !== 0) continue;
+          let hasN = false;
+          for (let dr = -1; dr <= 1 && !hasN; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (dr === 0 && dc === 0) continue;
+              const nr = r + dr, nc = c + dc;
+              if (this.inside(nr, nc) && this.board[nr * SIZE + nc] !== 0) {
+                hasN = true; break;
+              }
+            }
+          }
+          if (hasN) cands.push([r, c]);
+        }
+      }
+      return cands;
+    }
+
+    pointScore(r, c, player) {
+      const id = r * SIZE + c;
+      this.board[id] = player;
+      let score = 0;
+      for (const [dr, dc] of DIRS) {
+        let cnt = 1, ends = 0;
+        for (const sign of [1, -1]) {
+          let nr = r + dr * sign, nc = c + dc * sign;
+          while (this.inside(nr, nc) && this.board[nr * SIZE + nc] === player) {
+            cnt++; nr += dr * sign; nc += dc * sign;
+          }
+          if (this.inside(nr, nc) && this.board[nr * SIZE + nc] === 0) ends++;
+        }
+        if (cnt >= 5) score += 1000000;
+        else if (cnt === 4) score += ends === 2 ? 100000 : ends === 1 ? 10000 : 0;
+        else if (cnt === 3) score += ends === 2 ? 8000 : ends === 1 ? 1000 : 0;
+        else if (cnt === 2) score += ends === 2 ? 800 : ends === 1 ? 100 : 0;
+      }
+      this.board[id] = 0;
+      return score;
+    }
+
+    evaluate() {
+      let aiScore = 0, humanScore = 0;
+      const ai = this.aiColor;
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const p = this.board[r * SIZE + c];
+          if (p === 0) continue;
+          for (const [dr, dc] of DIRS) {
+            const pr = r - dr, pc = c - dc;
+            if (this.inside(pr, pc) && this.board[pr * SIZE + pc] === p) continue;
+            let cnt = 0, nr = r, nc = c;
+            while (this.inside(nr, nc) && this.board[nr * SIZE + nc] === p) {
+              cnt++; nr += dr; nc += dc;
+            }
+            let ends = 0;
+            const sr = r - dr, sc = c - dc;
+            if (this.inside(sr, sc) && this.board[sr * SIZE + sc] === 0) ends++;
+            if (this.inside(nr, nc) && this.board[nr * SIZE + nc] === 0) ends++;
+            let s = 0;
+            if (cnt >= 5) s = 100000000;
+            else if (cnt === 4) s = ends === 2 ? 100000 : ends === 1 ? 10000 : 0;
+            else if (cnt === 3) s = ends === 2 ? 8000 : ends === 1 ? 1000 : 0;
+            else if (cnt === 2) s = ends === 2 ? 800 : ends === 1 ? 100 : 0;
+            else if (cnt === 1) s = ends === 2 ? 10 : 0;
+            if (p === ai) aiScore += s; else humanScore += s;
+          }
+        }
+      }
+      return aiScore - Math.floor(humanScore * 1.15);
+    }
+
+    negamax(depth, alpha, beta, player) {
+      this.nodes++;
+      if (this.nodes % 2048 === 0 && Date.now() - this.startTime > this.timeLimit) {
+        this.timeout = true;
+      }
+      if (this.timeout) return 0;
+      if (depth === 0) return this.evaluate();
+
+      const cands = this.getCandidates();
+      if (cands.length === 0) return this.evaluate();
+
+      const scored = cands.map(([r, c]) => {
+        const s = this.pointScore(r, c, player) +
+                  this.pointScore(r, c, 3 - player) * 0.8;
+        return { r, c, s };
+      });
+      scored.sort((a, b) => b.s - a.s);
+      const maxBranch = 10;
+      const moves = scored.slice(0, maxBranch);
+
+      let best = -Infinity;
+      let alpha2 = alpha;
+
+      for (const { r, c } of moves) {
+        const id = r * SIZE + c;
+        this.board[id] = player;
+        let score;
+        if (this.checkWinAt(r, c, player)) {
+          score = 10000000 - (10 - depth);
+        } else {
+          score = -this.negamax(depth - 1, -beta, -alpha2, 3 - player);
+        }
+        this.board[id] = 0;
+
+        if (score > best) best = score;
+        if (best > alpha2) alpha2 = best;
+        if (alpha2 >= beta) break;
+      }
+      return best;
+    }
+
+    searchRoot(depth) {
+      const cands = this.getCandidates();
+      if (cands.length === 0) return { move: null, score: 0 };
+      const ai = this.aiColor, human = 3 - ai;
+
+      const scored = cands.map(([r, c]) => {
+        const s = this.pointScore(r, c, ai) +
+                  this.pointScore(r, c, human) * 0.8;
+        return { r, c, s };
+      });
+      scored.sort((a, b) => b.s - a.s);
+      const maxBranch = 12;
+      const moves = scored.slice(0, maxBranch);
+
+      let bestMove = { r: moves[0].r, c: moves[0].c };
+      let bestScore = -Infinity;
+      let alpha = -Infinity;
+
+      for (const { r, c } of moves) {
+        const id = r * SIZE + c;
+        this.board[id] = ai;
+        let score;
+        if (this.checkWinAt(r, c, ai)) {
+          score = 10000000;
+        } else {
+          score = -this.negamax(depth - 1, -Infinity, -alpha, human);
+        }
+        this.board[id] = 0;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestMove = { r, c };
+        }
+        if (score > alpha) alpha = score;
+      }
+      return { move: bestMove, score: bestScore };
+    }
+
+    search(timeLimit) {
+      this.startTime = Date.now();
+      this.timeLimit = timeLimit;
+      this.nodes = 0;
+
+      let bestMove = null;
+      let bestScore = -Infinity;
+
+      for (let depth = 2; depth <= 5; depth++) {
+        this.timeout = false;
+        const result = this.searchRoot(depth);
+        if (this.timeout) break;
+        if (result.move) {
+          bestMove = result.move;
+          bestScore = result.score;
+        }
+        if (bestScore >= 10000000 - 100) break;
+      }
+
+      if (!bestMove) {
+        const cands = this.getCandidates();
+        if (cands.length > 0) bestMove = { r: cands[0][0], c: cands[0][1] };
+      }
+      return bestMove;
+    }
+  }
+
+  /* =========================================================
+   *  页面与游戏状态
+   * ========================================================= */
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
-  const card = document.querySelector('.card');
   const turnDot = document.getElementById('turnDot');
   const statusText = document.getElementById('statusText');
   const tabLocal = document.getElementById('tabLocal');
   const tabOnline = document.getElementById('tabOnline');
+  const tabAI = document.getElementById('tabAI');
+  const orderBar = document.getElementById('orderBar');
+  const orderFirst = document.getElementById('orderFirst');
+  const orderSecond = document.getElementById('orderSecond');
+  const orderRandom = document.getElementById('orderRandom');
   const roomBar = document.getElementById('roomBar');
   const roomInput = document.getElementById('roomInput');
   const createBtn = document.getElementById('createBtn');
@@ -228,38 +421,31 @@
   const sendBtn = document.getElementById('sendBtn');
   const hintText = document.getElementById('hintText');
 
-  let mode = null;
-  let peer = null;
-  let conn = null;
-  let isHost = false;
-
+  let mode = 'ai';
+  let peer = null, conn = null, isHost = false;
   let myColor = null;
+  let playerColor = BLACK;
+  let orderChoice = 'first';
   let current = BLACK;
-  let over = true;
-  let started = false;
+  let over = false;
+  let started = true;
   let lastMove = null;
   let history = [];
   let board = emptyBoard();
+  let aiThinking = false;
+  let aiSeq = 0;
 
-  let cell = 30, margin = 20, canvasPx = 420;
+  let cell = 40, margin = 30, canvasPx = 640;
 
+  /* ---------- 画布几何 ---------- */
   function emptyBoard() {
     return Array.from({ length: SIZE }, () => new Array(SIZE).fill(EMPTY));
   }
 
-  /* 关键修复：严格按卡片内宽计算正方形边长 */
   function computeGeometry() {
-    const vw = document.documentElement.clientWidth || window.innerWidth;
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-
-    const cardInnerW = card ? (card.clientWidth - 24) : (vw - 44);
-    const availW = Math.max(220, Math.min(cardInnerW, vw - 44));
-
-    // 预留上下 UI 高度，但不强制压扁棋盘；页面允许滚动
-    const reservedH = mode === 'local' ? 260 : 430;
-    const availH = Math.max(220, vh - reservedH);
-
-    canvasPx = Math.floor(Math.max(220, Math.min(availW, availH, 560)));
+    const availW = window.innerWidth - 44;
+    const availH = window.innerHeight - (mode === 'local' ? 260 : 430);
+    canvasPx = Math.floor(Math.max(230, Math.min(availW, availH, 560)));
     margin = Math.round(canvasPx * 0.055);
     cell = (canvasPx - margin * 2) / (SIZE - 1);
   }
@@ -267,22 +453,16 @@
   function applyCanvasSize() {
     computeGeometry();
     const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = Math.round(canvasPx * dpr);
-    canvas.height = Math.round(canvasPx * dpr);
-
-    // 同时设置相等宽高，避免被拉伸
+    canvas.width = canvasPx * dpr;
+    canvas.height = canvasPx * dpr;
     canvas.style.width = canvasPx + 'px';
     canvas.style.height = canvasPx + 'px';
-
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function resizeCanvas() {
-    applyCanvasSize();
-    draw();
-  }
+  function resizeCanvas() { applyCanvasSize(); draw(); }
 
+  /* ---------- 绘制 ---------- */
   function draw() {
     const W = canvasPx;
     const end = margin + cell * (SIZE - 1);
@@ -312,11 +492,9 @@
       ctx.fill();
     }
 
-    for (let r = 0; r < SIZE; r++) {
-      for (let c = 0; c < SIZE; c++) {
+    for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
         if (board[r][c] !== EMPTY) drawPiece(r, c, board[r][c]);
-      }
-    }
 
     if (lastMove) {
       const [r, c] = lastMove;
@@ -331,7 +509,6 @@
   function drawPiece(r, c, color) {
     const x = margin + c * cell, y = margin + r * cell;
     const rad = cell * 0.42;
-
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.38)';
     ctx.shadowBlur = cell * 0.18;
@@ -341,11 +518,9 @@
       x - rad * 0.35, y - rad * 0.35, rad * 0.1, x, y, rad
     );
     if (color === BLACK) {
-      grad.addColorStop(0, '#5a5a5a');
-      grad.addColorStop(1, '#0d0d0d');
+      grad.addColorStop(0, '#5a5a5a'); grad.addColorStop(1, '#0d0d0d');
     } else {
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(1, '#c9c9c9');
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(1, '#c9c9c9');
     }
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -360,6 +535,7 @@
     ctx.stroke();
   }
 
+  /* ---------- 规则 ---------- */
   function xyToRC(x, y) {
     const ci = Math.round((x - margin) / cell);
     const ri = Math.round((y - margin) / cell);
@@ -370,14 +546,12 @@
   }
 
   function checkWin(r, c, color) {
-    for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+    for (const [dr, dc] of DIRS) {
       let count = 1;
       for (const sign of [1, -1]) {
         let nr = r + dr * sign, nc = c + dc * sign;
         while (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === color) {
-          count++;
-          nr += dr * sign;
-          nc += dc * sign;
+          count++; nr += dr * sign; nc += dc * sign;
         }
       }
       if (count >= 5) return true;
@@ -392,15 +566,27 @@
     return true;
   }
 
+  /* ---------- UI 状态 ---------- */
   function setStatus(text) { statusText.textContent = text; }
   function setDot(color) { turnDot.classList.toggle('white', color === WHITE); }
 
+  function decidePlayerColor() {
+    if (orderChoice === 'first') return BLACK;
+    if (orderChoice === 'second') return WHITE;
+    return Math.random() < 0.5 ? BLACK : WHITE;
+  }
+
   function resetBoard() {
+    aiSeq++;
     board = emptyBoard();
     history = [];
     current = BLACK;
     over = false;
     lastMove = null;
+    aiThinking = false;
+    if (mode === 'ai') {
+      playerColor = decidePlayerColor();
+    }
     draw();
   }
 
@@ -441,24 +627,54 @@
       setStatus(current === BLACK ? '本地双人 · 黑棋回合' : '本地双人 · 白棋回合');
       return;
     }
+    if (mode === 'ai') {
+      setDot(current);
+      const playerTurn = current === playerColor;
+      setStatus(playerTurn ? '你的回合，请落子' : 'AI 思考中...');
+      return;
+    }
     if (!started) return;
     setDot(current);
     setStatus(current === myColor ? '你的回合，请落子' : '对方回合...');
   }
 
+  function updateAiHint() {
+    hintText.textContent = '人机对战 · 你执' +
+      (playerColor === BLACK ? '黑（先手）' : '白（后手）') +
+      ' · AI 执' + (playerColor === BLACK ? '白' : '黑');
+  }
+
+  function setOrder(choice) {
+    orderChoice = choice;
+    orderFirst.classList.toggle('active', choice === 'first');
+    orderSecond.classList.toggle('active', choice === 'second');
+    orderRandom.classList.toggle('active', choice === 'random');
+    if (mode === 'ai') {
+      resetBoard();
+      updateAiHint();
+      if (playerColor === WHITE) {
+        aiMove();
+      } else {
+        updateTurnDisplay();
+      }
+    }
+  }
+
+  /* ---------- 模式切换 ---------- */
   function switchMode(newMode) {
     if (mode === newMode) return;
-
     cleanupConnection();
 
     mode = newMode;
     tabLocal.classList.toggle('active', mode === 'local');
     tabOnline.classList.toggle('active', mode === 'online');
+    tabAI.classList.toggle('active', mode === 'ai');
 
     const isOnline = mode === 'online';
     roomBar.classList.toggle('hidden', !isOnline);
     chatBox.classList.toggle('hidden', !isOnline);
     chatBar.classList.toggle('hidden', !isOnline);
+    orderBar.classList.toggle('hidden', mode !== 'ai');
 
     undoBtn.classList.toggle('hidden', isOnline);
     resignBtn.classList.toggle('hidden', !isOnline);
@@ -467,17 +683,15 @@
     resetBoard();
 
     if (mode === 'local') {
-      started = true;
-      over = false;
-      myColor = null;
+      started = true; over = false; myColor = null;
       canvas.classList.remove('disabled');
-      setStatus('本地双人 · 黑棋回合');
-      setDot(BLACK);
       hintText.textContent = '同一设备轮流落子 · 黑先白后';
+    } else if (mode === 'ai') {
+      started = true; over = false; myColor = null;
+      canvas.classList.remove('disabled');
+      updateAiHint();
     } else {
-      started = false;
-      over = true;
-      myColor = null;
+      started = false; over = true; myColor = null;
       canvas.classList.add('disabled');
       setRoomBusy(false);
       setChatEnabled(false);
@@ -489,61 +703,51 @@
 
     applyCanvasSize();
     draw();
+
+    if (mode === 'ai') {
+      if (playerColor === WHITE) {
+        aiMove();
+      } else {
+        updateTurnDisplay();
+      }
+    } else {
+      updateTurnDisplay();
+    }
   }
 
+  /* ---------- 清理并释放房间 ---------- */
   function cleanupConnection() {
-    if (conn) {
-      try { conn.close(); } catch(_) {}
-      conn = null;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch(_) {}
-      peer = null;
-    }
-    started = false;
-    over = true;
-    myColor = null;
-    setRoomBusy(false);
-    setChatEnabled(false);
+    if (conn) { try { conn.close(); } catch(_) {} conn = null; }
+    if (peer) { try { peer.destroy(); } catch(_) {} peer = null; }
+    started = false; over = true; myColor = null;
+    setRoomBusy(false); setChatEnabled(false);
   }
 
+  /* ---------- 创建/加入房间 ---------- */
   function createRoom() {
     const code = roomInput.value.trim() || String(Math.floor(1000 + Math.random() * 9000));
     roomInput.value = code;
-
     if (!/^[A-Za-z0-9_-]{3,12}$/.test(code)) {
-      setStatus('房间号需为 3~12 位字母或数字');
-      return;
+      setStatus('房间号需为 3~12 位字母或数字'); return;
     }
-
-    cleanupConnection();
-    clearChat();
-    isHost = true;
-    setRoomBusy(true);
-    setStatus('正在创建房间...');
-    setDot(BLACK);
+    cleanupConnection(); clearChat(); isHost = true;
+    setRoomBusy(true); setStatus('正在创建房间...'); setDot(BLACK);
 
     peer = new Peer('gomoku-' + code, { debug: 1 });
-
     peer.on('open', function () {
       setRoomBusy(true);
       setStatus('房间已创建：' + code + '，等待对方加入...');
     });
-
     peer.on('connection', function (c) {
-      if (conn) { try { c.close(); } catch(_){} return; }
-      conn = c;
-      bindConn(c);
+      if (conn) { try { c.close(); } catch(_) {} return; }
+      conn = c; bindConn(c);
     });
-
     peer.on('error', function (err) {
       console.error(err);
       if (err.type === 'unavailable-id') {
-        cleanupConnection();
-        setStatus('房间号已被占用，换个房间号');
+        cleanupConnection(); setStatus('房间号已被占用，换个房间号');
       } else {
-        cleanupConnection();
-        setStatus('创建失败：' + (err.type || '网络错误'));
+        cleanupConnection(); setStatus('创建失败：' + (err.type || '网络错误'));
       }
     });
   }
@@ -551,33 +755,21 @@
   function joinRoom() {
     const code = roomInput.value.trim();
     if (!/^[A-Za-z0-9_-]{3,12}$/.test(code)) {
-      setStatus('请输入正确的房间号');
-      return;
+      setStatus('请输入正确的房间号'); return;
     }
-
-    cleanupConnection();
-    clearChat();
-    isHost = false;
-    setRoomBusy(true);
-    setStatus('正在加入房间 ' + code + '...');
-    setDot(WHITE);
+    cleanupConnection(); clearChat(); isHost = false;
+    setRoomBusy(true); setStatus('正在加入房间 ' + code + '...'); setDot(WHITE);
 
     peer = new Peer({ debug: 1 });
-
     peer.on('open', function () {
       const c = peer.connect('gomoku-' + code, { reliable: true });
-      conn = c;
-      bindConn(c);
+      conn = c; bindConn(c);
     });
-
     peer.on('error', function (err) {
       console.error(err);
       cleanupConnection();
-      if (err.type === 'peer-unavailable') {
-        setStatus('房间不存在或对方尚未创建');
-      } else {
-        setStatus('连接失败：' + (err.type || '网络错误'));
-      }
+      if (err.type === 'peer-unavailable') setStatus('房间不存在或对方尚未创建');
+      else setStatus('连接失败：' + (err.type || '网络错误'));
     });
   }
 
@@ -585,22 +777,17 @@
     c.on('open', function () {
       if (conn !== c) return;
       myColor = isHost ? BLACK : WHITE;
-      started = true;
-      over = false;
+      started = true; over = false;
       resetBoard();
-      setRoomBusy(true);
-      setChatEnabled(true);
-      clearChat();
+      setRoomBusy(true); setChatEnabled(true); clearChat();
       appendChat('', '已连接，可以发消息了', 'sys');
       canvas.classList.remove('disabled');
       updateTurnDisplay();
     });
-
     c.on('data', function (msg) {
       if (!msg || typeof msg !== 'object') return;
       handleData(msg);
     });
-
     c.on('close', function () {
       if (conn !== c) return;
       cleanupConnection();
@@ -608,7 +795,6 @@
       appendChat('', '对方已断开连接', 'sys');
       canvas.classList.add('disabled');
     });
-
     c.on('error', function () {
       if (conn !== c) return;
       cleanupConnection();
@@ -618,11 +804,10 @@
     });
   }
 
+  /* ---------- 联机消息 ---------- */
   function handleData(msg) {
     switch (msg.type) {
-      case 'move':
-        applyRemoteMove(msg.r, msg.c);
-        break;
+      case 'move': applyRemoteMove(msg.r, msg.c); break;
       case 'restart':
         resetBoard();
         updateTurnDisplay();
@@ -648,37 +833,88 @@
     if (!Number.isInteger(r) || !Number.isInteger(c)) return;
     if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return;
     if (board[r][c] !== EMPTY) return;
-
     const color = current;
     board[r][c] = color;
     lastMove = [r, c];
     draw();
-
     if (checkWin(r, c, color)) {
-      over = true;
-      setDot(color);
+      over = true; setDot(color);
       setStatus(color === myColor ? '你赢了！🎉' : '你输了…');
-      canvas.classList.add('disabled');
-      return;
+      canvas.classList.add('disabled'); return;
     }
-
     if (isFull()) {
-      over = true;
-      setStatus('平局');
-      canvas.classList.add('disabled');
-      return;
+      over = true; setStatus('平局');
+      canvas.classList.add('disabled'); return;
     }
-
     current = color === BLACK ? WHITE : BLACK;
     updateTurnDisplay();
   }
 
+  /* ---------- AI 落子 ---------- */
+  function aiMove() {
+    if (mode !== 'ai' || over) return;
+    const aiColor = 3 - playerColor;
+    if (current !== aiColor) return;
+
+    aiThinking = true;
+    canvas.classList.add('disabled');
+    setStatus('AI 思考中...');
+
+    const mySeq = aiSeq;
+    const delay = 50;
+
+    setTimeout(function () {
+      if (mySeq !== aiSeq) return;
+
+      const ai = new GomokuAI(aiColor);
+      ai.setBoard(board);
+      const move = ai.search(1200);
+
+      if (mySeq !== aiSeq) return;
+      aiThinking = false;
+
+      if (!move) {
+        over = true; setStatus('平局'); return;
+      }
+      const r = move.r, c = move.c;
+      if (board[r][c] !== EMPTY) {
+        current = playerColor;
+        canvas.classList.remove('disabled');
+        updateTurnDisplay();
+        return;
+      }
+
+      board[r][c] = aiColor;
+      history.push([r, c, aiColor]);
+      lastMove = [r, c];
+      draw();
+
+      if (checkWin(r, c, aiColor)) {
+        over = true;
+        setStatus('AI 赢了！');
+        canvas.classList.add('disabled');
+        return;
+      }
+      if (isFull()) {
+        over = true; setStatus('平局');
+        canvas.classList.add('disabled'); return;
+      }
+
+      current = playerColor;
+      canvas.classList.remove('disabled');
+      updateTurnDisplay();
+    }, delay);
+  }
+
+  /* ---------- 点击落子 ---------- */
   function handleClick(e) {
-    if (over) return;
+    if (over || aiThinking) return;
 
     if (mode === 'online') {
       if (!started || current !== myColor) return;
       if (!conn || !conn.open) return;
+    } else if (mode === 'ai') {
+      if (current !== playerColor) return;
     }
 
     const rect = canvas.getBoundingClientRect();
@@ -697,9 +933,7 @@
     draw();
 
     if (mode === 'online') {
-      try {
-        conn.send({ type: 'move', r: r, c: c });
-      } catch(_) {}
+      try { conn.send({ type: 'move', r: r, c: c }); } catch(_) {}
     }
 
     if (checkWin(r, c, color)) {
@@ -713,60 +947,97 @@
       canvas.classList.add('disabled');
       return;
     }
-
     if (isFull()) {
-      over = true;
-      setStatus('平局');
-      canvas.classList.add('disabled');
-      return;
+      over = true; setStatus('平局');
+      canvas.classList.add('disabled'); return;
     }
 
     current = color === BLACK ? WHITE : BLACK;
     updateTurnDisplay();
+
+    if (mode === 'ai' && current === 3 - playerColor) {
+      aiMove();
+    }
   }
 
+  /* ---------- 悔棋 ---------- */
   function undoLocal() {
-    if (mode !== 'local' || history.length === 0) return;
+    if (aiThinking) return;
 
-    const [r, c] = history.pop();
-    board[r][c] = EMPTY;
-
-    if (history.length > 0) {
-      const [pr, pc, pcColor] = history[history.length - 1];
-      lastMove = [pr, pc];
-      current = pcColor === BLACK ? WHITE : BLACK;
-    } else {
-      lastMove = null;
-      current = BLACK;
+    if (mode === 'local') {
+      if (history.length === 0) return;
+      const [r, c] = history.pop();
+      board[r][c] = EMPTY;
+      if (history.length > 0) {
+        const [pr, pc, pcColor] = history[history.length - 1];
+        lastMove = [pr, pc];
+        current = pcColor === BLACK ? WHITE : BLACK;
+      } else {
+        lastMove = null; current = BLACK;
+      }
+      over = false;
+      canvas.classList.remove('disabled');
+      draw();
+      updateTurnDisplay();
+      return;
     }
 
-    over = false;
-    canvas.classList.remove('disabled');
-    draw();
-    updateTurnDisplay();
+    if (mode === 'ai') {
+      if (history.length === 0) return;
+      if (over) {
+        over = false;
+        canvas.classList.remove('disabled');
+      }
+      if (history.length > 0 && history[history.length - 1][2] === 3 - playerColor) {
+        const [r, c] = history.pop();
+        board[r][c] = EMPTY;
+      }
+      if (history.length > 0 && history[history.length - 1][2] === playerColor) {
+        const [r, c] = history.pop();
+        board[r][c] = EMPTY;
+      }
+      current = playerColor;
+      lastMove = history.length > 0
+        ? [history[history.length - 1][0], history[history.length - 1][1]]
+        : null;
+      draw();
+      if (history.length === 0 && 3 - playerColor === BLACK) {
+        current = BLACK;
+        lastMove = null;
+        updateTurnDisplay();
+        aiMove();
+        return;
+      }
+      updateTurnDisplay();
+    }
   }
 
+  /* ---------- 聊天 ---------- */
   function sendChat() {
     if (mode !== 'online' || !conn || !conn.open) return;
     const text = chatInput.value.trim().slice(0, 120);
     if (!text) return;
-
-    try {
-      conn.send({ type: 'chat', text: text });
-    } catch(_) {
-      return;
-    }
-
+    try { conn.send({ type: 'chat', text: text }); } catch(_) { return; }
     appendChat('我', text, 'me');
     chatInput.value = '';
     chatInput.focus();
   }
 
+  /* ---------- 按钮 ---------- */
   function doRestart() {
-    if (mode === 'local') {
+    if (mode === 'local' || mode === 'ai') {
       resetBoard();
       canvas.classList.remove('disabled');
-      updateTurnDisplay();
+      if (mode === 'ai') {
+        updateAiHint();
+        if (playerColor === WHITE) {
+          aiMove();
+        } else {
+          updateTurnDisplay();
+        }
+      } else {
+        updateTurnDisplay();
+      }
       return;
     }
     if (!started || !conn || !conn.open) return;
@@ -792,18 +1063,19 @@
     const wasPlaying = started && !over;
     cleanupConnection();
     canvas.classList.add('disabled');
-    if (wasWaiting) {
-      setStatus('已取消房间');
-    } else if (wasPlaying) {
-      setStatus('你已离开房间');
-    } else {
-      setStatus('已离开房间');
-    }
+    if (wasWaiting) setStatus('已取消房间');
+    else if (wasPlaying) setStatus('你已离开房间');
+    else setStatus('已离开房间');
     appendChat('', '你已离开房间', 'sys');
   }
 
+  /* ---------- 绑定事件 ---------- */
   tabLocal.addEventListener('click', function () { switchMode('local'); });
   tabOnline.addEventListener('click', function () { switchMode('online'); });
+  tabAI.addEventListener('click', function () { switchMode('ai'); });
+  orderFirst.addEventListener('click', function () { setOrder('first'); });
+  orderSecond.addEventListener('click', function () { setOrder('second'); });
+  orderRandom.addEventListener('click', function () { setOrder('random'); });
   createBtn.addEventListener('click', createRoom);
   joinBtn.addEventListener('click', joinRoom);
   restartBtn.addEventListener('click', doRestart);
@@ -812,29 +1084,27 @@
   leaveBtn.addEventListener('click', leaveRoom);
   sendBtn.addEventListener('click', sendChat);
   chatInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      sendChat();
-    }
+    if (e.key === 'Enter') { e.preventDefault(); sendChat(); }
   });
   canvas.addEventListener('click', handleClick);
-
   window.addEventListener('resize', resizeCanvas);
-  window.addEventListener('orientationchange', function () {
-    setTimeout(resizeCanvas, 120);
-  });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', function () {
-      setTimeout(resizeCanvas, 80);
-    });
-  }
-
   window.addEventListener('pagehide', function () {
     if (conn) { try { conn.close(); } catch(_) {} }
     if (peer) { try { peer.destroy(); } catch(_) {} }
   });
 
-  switchMode('online');
+  /* ---------- 初始化 ---------- */
+  applyCanvasSize();
+  resetBoard();
+  setRoomBusy(false);
+  setChatEnabled(false);
+  draw();
+  updateAiHint();
+  if (mode === 'ai' && playerColor === WHITE) {
+    aiMove();
+  } else {
+    updateTurnDisplay();
+  }
 })();
 </script>
 </body>
